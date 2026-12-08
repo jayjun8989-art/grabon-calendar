@@ -1,5 +1,7 @@
 'use strict';
-const VERSION = '1.0.2';
+const VERSION = '1.0.3';
+const SHARED_EMAIL = 'timetree@oncle.local';
+const ADMIN_EMAIL = 'grabon@oncle.local';
 const SB_URL = 'https://iknidqosbmqzgkhfaktc.supabase.co';
 const SB_KEY = 'sb_publishable_lFAVbxnln3D2qTNpYEObPw_IrMj1dfo';
 const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { storageKey: 'grabon-calendar-auth' } });
@@ -467,6 +469,36 @@ async function openMenu() {
   });
 }
 
+// ---------- 공용 비밀번호 설정 (관리자) ----------
+function openPasswordSetup() {
+  const input = (placeholder, autocomplete) => h('input', { type: 'password', placeholder, autocomplete, maxLength: 72 });
+  const admin = input('grabon 관리자 비밀번호', 'off');
+  const pw1 = input('새 공용 비밀번호 (8자 이상)', 'new-password');
+  const pw2 = input('새 공용 비밀번호 다시 입력', 'new-password');
+  const err = h('div', { class: 'err' });
+  const save = h('button', { class: 'primary wide', onclick: async () => {
+    err.textContent = '';
+    if (!admin.value) { err.textContent = '관리자 비밀번호를 입력하세요.'; return; }
+    if (pw1.value.length < 8) { err.textContent = '새 비밀번호는 8자 이상이어야 해요.'; return; }
+    if (pw1.value !== pw2.value) { err.textContent = '새 비밀번호 두 칸이 서로 달라요.'; return; }
+    save.disabled = true;
+    // 관리자 로그인은 이 작업에만 쓰고 저장하지 않는다
+    const temp = supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'grabon-calendar-admin' } });
+    try {
+      const login = await temp.auth.signInWithPassword({ email: ADMIN_EMAIL, password: admin.value });
+      if (login.error) { err.textContent = '관리자 비밀번호가 맞지 않아요.'; return; }
+      const res = await temp.functions.invoke('cal-password', { body: { password: pw1.value } });
+      await temp.auth.signOut({ scope: 'local' });
+      if (res.error) { err.textContent = '저장하지 못했어요. 다른 비밀번호로 다시 해보세요.'; return; }
+      admin.value = pw1.value = pw2.value = '';
+      history.back();
+      toast('공용 비밀번호를 저장했어요');
+    } catch { err.textContent = '연결에 실패했어요. 잠시 후 다시 해보세요.'; }
+    finally { save.disabled = false; }
+  } }, '저장');
+  openSheet({ title: '공용 비밀번호 설정', body: [admin, pw1, pw2].map((x) => h('div', { class: 'field' }, x)).concat(err, save) });
+}
+
 // ---------- 실시간 ----------
 let reloadTimer;
 function scheduleReload() {
@@ -515,12 +547,13 @@ $('loginForm').onsubmit = async (e) => {
   e.preventDefault();
   const name = $('loginName').value.trim();
   if (!name) { $('loginErr').textContent = '이름을 입력하세요.'; return; }
-  const { error } = await sb.auth.signInWithPassword({ email: 'grabon@oncle.local', password: $('loginPw').value });
+  const { error } = await sb.auth.signInWithPassword({ email: SHARED_EMAIL, password: $('loginPw').value });
   if (error) { $('loginErr').textContent = '비밀번호를 확인하세요.'; return; }
   $('loginPw').value = '';
   state.name = name; store.set('name', name);
   start();
 };
+$('setPwBtn').onclick = openPasswordSetup;
 $('prevBtn').onclick = () => goMonth(addMonths(state.month, -1));
 $('nextBtn').onclick = () => goMonth(addMonths(state.month, 1));
 $('todayBtn').onclick = () => goMonth(today().slice(0, 7));
@@ -547,6 +580,6 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'open' && started) openFromUrl(e.data.url); });
 }
 sb.auth.getSession().then(({ data }) => {
-  if (data.session && data.session.user.email === 'grabon@oncle.local' && state.name) start();
+  if (data.session && data.session.user.email === SHARED_EMAIL && state.name) start();
   else { $('loginName').value = state.name; $('login').hidden = false; }
 });
