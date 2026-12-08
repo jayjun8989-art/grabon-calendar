@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const SB_URL = 'https://iknidqosbmqzgkhfaktc.supabase.co';
 const SB_KEY = 'sb_publishable_lFAVbxnln3D2qTNpYEObPw_IrMj1dfo';
 const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { storageKey: 'grabon-calendar-auth' } });
@@ -459,7 +459,7 @@ async function openMenu() {
       h('button', { class: 'pill', onclick: async () => {
         if (!confirm('로그아웃할까요?')) return;
         await disablePush().catch(() => {});
-        await sb.auth.signOut();
+        await sb.auth.signOut({ scope: 'local' });
         location.replace('./');
       } }, '로그아웃'),
       h('div', { class: 'by' }, '그랩온 달력 v' + VERSION),
@@ -513,11 +513,10 @@ async function start() {
 
 $('loginForm').onsubmit = async (e) => {
   e.preventDefault();
-  const id = $('loginId').value.trim();
   const name = $('loginName').value.trim();
   if (!name) { $('loginErr').textContent = '이름을 입력하세요.'; return; }
-  const { error } = await sb.auth.signInWithPassword({ email: id.includes('@') ? id : `${id.toLowerCase()}@oncle.local`, password: $('loginPw').value });
-  if (error) { $('loginErr').textContent = '아이디 또는 비밀번호를 확인하세요.'; return; }
+  const { error } = await sb.auth.signInWithPassword({ email: 'grabon@oncle.local', password: $('loginPw').value });
+  if (error) { $('loginErr').textContent = '비밀번호를 확인하세요.'; return; }
   $('loginPw').value = '';
   state.name = name; store.set('name', name);
   start();
@@ -548,6 +547,6 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'open' && started) openFromUrl(e.data.url); });
 }
 sb.auth.getSession().then(({ data }) => {
-  if (data.session && state.name) start();
+  if (data.session && data.session.user.email === 'grabon@oncle.local' && state.name) start();
   else { $('loginName').value = state.name; $('login').hidden = false; }
 });
