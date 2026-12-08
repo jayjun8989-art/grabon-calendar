@@ -98,10 +98,9 @@ header #prevBtn,header #nextBtn{font-size:24px;line-height:1}
 #login p,#login .link{color:#9a9a9a}
 #login input{border-color:#333;background:#1c1c1c;color:#fff}
 #app>header{background:var(--ink);color:#fff;margin-top:calc(-1 * env(safe-area-inset-top));padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:8px;border-bottom:3px solid var(--accent)}
-#app>header .brand{height:20px;width:auto;margin-left:4px;flex:none}
 #app>header button{color:#fff}
 #app>header .pill{border-color:#444}
-@media (max-width:379px){#app>header .brand{height:18px;margin-left:0}#app>header .title{font-size:18px}}
+@media (max-width:379px){#app>header .title{font-size:18px}#app>header .att-btn{font-size:12px;padding:6px 9px}}
 #filters{padding-top:7px}
 #dow{font-weight:700}
 .chip,.pill{font-weight:600}
@@ -110,10 +109,8 @@ header #prevBtn,header #nextBtn{font-size:24px;line-height:1}
 .sheet-head .primary{background:var(--accent)}
 #toast{background:var(--ink);border:1px solid var(--accent);width:max-content}
 
-/* 주니어 출석부 막대 · 옮기기/복사 */
-#attBar{display:flex;align-items:center;gap:6px;padding:7px 10px;background:#fdf0f0;border-bottom:1px solid #f6d5d6;flex:none}
-#attBar span{flex:1;font-weight:800;font-size:14px;white-space:nowrap}
-#attBar button{background:var(--ink);color:#fff;font-weight:700;font-size:13px;border-radius:999px;padding:6px 16px}
+/* 주니어 출석부 버튼(맨 위 왼쪽) · 옮기기/복사 */
+#app>header .att-btn{background:var(--accent);color:#fff;font-weight:800;font-size:13px;border-radius:999px;padding:7px 12px;white-space:nowrap;flex:none}
 #pickBar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--accent);color:#fff;flex:none}
 #pickBar div{flex:1;min-width:0}
 #pickBar strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

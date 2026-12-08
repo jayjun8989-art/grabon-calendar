@@ -1,4 +1,4 @@
-const CACHE = 'grabon-cal-v3';
+const CACHE = 'grabon-cal-v4';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'supabase.js', 'manifest.webmanifest', 'icon-192.png', 'logo.png'];
 
 self.addEventListener('install', (e) => {

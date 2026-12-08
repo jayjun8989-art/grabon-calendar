@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.5';
+const VERSION = '1.0.6';
 const SHARED_EMAIL = 'timetree@oncle.local';
 const ADMIN_EMAIL = 'grabon@oncle.local';
 const SB_URL = 'https://iknidqosbmqzgkhfaktc.supabase.co';
@@ -685,7 +685,7 @@ $('monthPick').onchange = (e) => e.target.value && goMonth(e.target.value);
 $('addBtn').onclick = () => openForm(null, state.month === today().slice(0, 7) ? today() : state.month + '-01');
 $('searchBtn').onclick = openSearch;
 $('menuBtn').onclick = openMenu;
-for (const b of document.querySelectorAll('#attBar button')) b.onclick = () => openSheets(b.dataset.center);
+$('attBtn').onclick = () => openSheets(store.get('sheetCenter', 'GRABIT'));
 
 let touch = null;
 $('grid').addEventListener('touchstart', (e) => (touch = [e.touches[0].clientX, e.touches[0].clientY]), { passive: true });
