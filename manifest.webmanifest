@@ -1,6 +1,6 @@
 {
-  "name": "그랩온 달력",
-  "short_name": "그랩온 달력",
+  "name": "GRABON Time Tree",
+  "short_name": "GRABON Time Tree",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

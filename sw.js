@@ -19,7 +19,7 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data.json(); } catch (_) {}
-  e.waitUntil(self.registration.showNotification(d.title || '그랩온 달력', {
+  e.waitUntil(self.registration.showNotification(d.title || 'GRABON Time Tree', {
     body: d.body || '', tag: d.tag, renotify: !!d.tag, icon: 'icon-192.png', badge: 'badge.png', data: { url: d.url || './' },
   }));
 });

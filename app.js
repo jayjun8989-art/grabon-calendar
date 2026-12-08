@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.1';
+const VERSION = '1.0.2';
 const SB_URL = 'https://iknidqosbmqzgkhfaktc.supabase.co';
 const SB_KEY = 'sb_publishable_lFAVbxnln3D2qTNpYEObPw_IrMj1dfo';
 const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { storageKey: 'grabon-calendar-auth' } });
@@ -462,7 +462,7 @@ async function openMenu() {
         await sb.auth.signOut({ scope: 'local' });
         location.replace('./');
       } }, '로그아웃'),
-      h('div', { class: 'by' }, '그랩온 달력 v' + VERSION),
+      h('div', { class: 'by' }, 'GRABON Time Tree v' + VERSION),
     ],
   });
 }
