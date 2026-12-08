@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.6';
+const VERSION = '1.0.7';
 const SHARED_EMAIL = 'timetree@oncle.local';
 const ADMIN_EMAIL = 'grabon@oncle.local';
 const SB_URL = 'https://iknidqosbmqzgkhfaktc.supabase.co';
@@ -171,6 +171,7 @@ function render() {
       const timed = p.e.start_time && p.e.start_date === p.e.end_date;
       const outside = !addDays(ws, p.to).startsWith(state.month) && !addDays(ws, p.from).startsWith(state.month);
       bars.append(h('div', {
+        'data-id': p.e.id,
         class: 'bar' + (timed ? ' timed' : '') + (outside ? ' out' : ''),
         style: `grid-row:${p.lane + 1};grid-column:${p.from + 1}/${p.to + 2};` + (timed ? `border-color:${COLORS[p.e.color]}` : `background:${COLORS[p.e.color]}`),
       }, p.e.title));
@@ -333,28 +334,138 @@ async function placeOn(day) {
   const p = state.pick;
   if (!p || p.busy) return;
   const e = p.event;
-  const end = addDays(day, diffDays(e.start_date, e.end_date));
   p.busy = true;
   try {
     if (p.mode === 'move') {
       if (day === e.start_date) { toast('원래 날짜예요. 다른 날을 누르세요'); return; }
       if (!confirm(`'${e.title}'\n${fmtDay(e.start_date)} → ${fmtDay(day)} 로 옮길까요?`)) return;
-      check(await sb.from('cal_events').update({ start_date: day, end_date: end, updated_by: state.name, device }).eq('id', e.id));
+      await moveEvent(e, day);
       endPick(); await load(); toast(fmtDay(day) + '로 옮겼어요');
     } else if (p.made.has(day)) {
       // 같은 날을 다시 누르면 방금 만든 복사본을 취소
       check(await sb.from('cal_events').update({ deleted_at: new Date().toISOString(), updated_by: state.name, device }).eq('id', p.made.get(day)));
       p.made.delete(day); drawPickBar(); await load(); toast(fmtDay(day) + ' 복사를 취소했어요');
     } else {
-      const row = {
-        title: e.title, start_date: day, end_date: end, start_time: e.start_time, end_time: e.end_time, color: e.color,
-        location: e.location, memo: e.memo, remind_min: e.remind_min, author: state.name, updated_by: state.name, device,
-      };
-      const made = check(await sb.from('cal_events').insert(row).select('id').single());
-      p.made.set(day, made.id); drawPickBar(); await load(); toast(fmtDay(day) + '에 복사했어요');
+      p.made.set(day, await copyEvent(e, day)); drawPickBar(); await load(); toast(fmtDay(day) + '에 복사했어요');
     }
   } catch { /* check 가 안내함 */ }
   finally { p.busy = false; }
+}
+
+const spanEnd = (e, day) => addDays(day, diffDays(e.start_date, e.end_date));
+async function moveEvent(e, day) {
+  check(await sb.from('cal_events').update({ start_date: day, end_date: spanEnd(e, day), updated_by: state.name, device }).eq('id', e.id));
+}
+async function copyEvent(e, day) {
+  const row = {
+    title: e.title, start_date: day, end_date: spanEnd(e, day), start_time: e.start_time, end_time: e.end_time, color: e.color,
+    location: e.location, memo: e.memo, remind_min: e.remind_min, author: state.name, updated_by: state.name, device,
+  };
+  return check(await sb.from('cal_events').insert(row).select('id').single()).id;
+}
+
+// ---------- 끌어서 옮기기: 일정을 끌어 다른 날짜에 놓으면 [이동]/[복사] ----------
+// 휴대폰은 일정을 잠깐(0.35초) 누르면 잡히고, 마우스는 바로 끌면 된다.
+let drag = null;
+let swallowClick = false;
+const cellAt = (x, y) => [...document.querySelectorAll('#grid .cell')].find((c) => {
+  const r = c.getBoundingClientRect();
+  return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+});
+// 누른 칸에서 세로로 가장 가까운 일정 (글자 줄이 얇아서 정확히 안 눌러도 잡히게)
+function barAt(x, y, cell) {
+  let best = null, dist = Infinity;
+  for (const bar of cell.closest('.week').querySelectorAll('.bar')) {
+    const r = bar.getBoundingClientRect();
+    if (x < r.left - 1 || x > r.right + 1) continue;
+    const d = Math.abs(y - (r.top + r.bottom) / 2);
+    if (d < dist) { best = bar; dist = d; }
+  }
+  return best && dist <= 30 ? best : null;
+}
+function liftDrag() {
+  if (!drag || drag.on) return;
+  drag.on = true;
+  navigator.vibrate?.(25);
+  drag.ghost = h('div', { class: 'ghost', style: `background:${COLORS[drag.event.color]}` }, drag.event.title);
+  document.body.append(drag.ghost);
+  moveGhost(drag.x, drag.y);
+}
+function moveGhost(x, y) {
+  drag.ghost.style.left = x + 'px';
+  drag.ghost.style.top = y + 'px';
+  document.querySelectorAll('.cell.drop').forEach((c) => c.classList.remove('drop'));
+  cellAt(x, y)?.classList.add('drop');
+}
+function stopDrag() {
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  drag.ghost?.remove();
+  document.querySelectorAll('.cell.drop').forEach((c) => c.classList.remove('drop'));
+  drag = null;
+}
+function initDrag() {
+  const grid = $('grid');
+  grid.addEventListener('pointerdown', (ev) => {
+    swallowClick = false;
+    if (state.pick || ev.button > 0 || !ev.isPrimary) return;
+    const cell = cellAt(ev.clientX, ev.clientY);
+    const bar = cell && barAt(ev.clientX, ev.clientY, cell);
+    const event = bar && state.events.find((e) => e.id === bar.dataset.id);
+    if (!event) return;
+    drag = { event, from: cell.dataset.day, x: ev.clientX, y: ev.clientY, x0: ev.clientX, y0: ev.clientY, touch: ev.pointerType !== 'mouse', on: false };
+    if (drag.touch) drag.timer = setTimeout(liftDrag, 350);
+  });
+  window.addEventListener('pointermove', (ev) => {
+    if (!drag) return;
+    drag.x = ev.clientX; drag.y = ev.clientY;
+    const far = Math.hypot(ev.clientX - drag.x0, ev.clientY - drag.y0);
+    if (!drag.on) {
+      if (drag.touch) { if (far > 10) stopDrag(); return; } // 바로 미는 것은 달 넘기기
+      if (far < 6) return;
+      liftDrag();
+    }
+    moveGhost(ev.clientX, ev.clientY);
+  });
+  window.addEventListener('pointerup', (ev) => {
+    if (!drag) return;
+    const { on, event, from } = drag;
+    stopDrag();
+    if (!on) return;
+    swallowClick = true;
+    const day = cellAt(ev.clientX, ev.clientY)?.dataset.day;
+    if (!day) return;
+    // 여러 날 일정은 잡은 날과의 간격을 유지한다. 제자리에 놓으면 날짜를 골라서 옮긴다
+    const start = addDays(event.start_date, diffDays(from, day));
+    if (start === event.start_date) askHere(event);
+    else askDrop(event, start);
+  });
+  window.addEventListener('pointercancel', stopDrag);
+  grid.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  grid.addEventListener('click', (ev) => {
+    if (!swallowClick) return;
+    swallowClick = false;
+    ev.stopPropagation(); ev.preventDefault();
+  }, true);
+}
+// 작은 선택 창
+function ask(title, sub, choices) {
+  const close = () => box.remove();
+  const box = h('div', { class: 'ask', onclick: (ev) => { if (ev.target === box) close(); } },
+    h('div', {}, h('strong', {}, title), h('span', {}, sub),
+      h('div', { class: 'row' }, choices.map(([label, fn]) => h('button', { class: 'primary grow', onclick: () => { close(); fn(); } }, label))),
+      h('button', { class: 'cancel', onclick: close }, '취소')));
+  document.body.append(box);
+}
+function askDrop(event, day) {
+  const run = async (fn, done) => { try { await fn(event, day); await load(); toast(fmtDay(day) + done); } catch { await load(); } };
+  ask(event.title, `${fmtDay(event.start_date)} → ${fmtDay(day)}`, [
+    ['이동', () => run(moveEvent, '로 옮겼어요')],
+    ['복사', () => run(copyEvent, '에 복사했어요')],
+  ]);
+}
+function askHere(event) {
+  ask(event.title, '누른 뒤 날짜를 고르세요', [['이동', () => startPick(event, 'move')], ['복사', () => startPick(event, 'copy')]]);
 }
 
 // ---------- 주니어 출석부 (사진) ----------
@@ -685,12 +796,13 @@ $('monthPick').onchange = (e) => e.target.value && goMonth(e.target.value);
 $('addBtn').onclick = () => openForm(null, state.month === today().slice(0, 7) ? today() : state.month + '-01');
 $('searchBtn').onclick = openSearch;
 $('menuBtn').onclick = openMenu;
+initDrag();
 $('attBtn').onclick = () => openSheets(store.get('sheetCenter', 'GRABIT'));
 
 let touch = null;
 $('grid').addEventListener('touchstart', (e) => (touch = [e.touches[0].clientX, e.touches[0].clientY]), { passive: true });
 $('grid').addEventListener('touchend', (e) => {
-  if (!touch) return;
+  if (!touch || drag?.on || swallowClick) { touch = null; return; }
   const dx = e.changedTouches[0].clientX - touch[0], dy = e.changedTouches[0].clientY - touch[1];
   touch = null;
   if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) goMonth(addMonths(state.month, dx < 0 ? 1 : -1));

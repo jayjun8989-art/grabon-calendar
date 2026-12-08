@@ -30,7 +30,7 @@ header #prevBtn,header #nextBtn{font-size:24px;line-height:1}
 .chip.off{opacity:.35}
 #dow{display:grid;grid-template-columns:repeat(7,1fr);font-size:11px;color:var(--sub);text-align:center;padding:3px 0;border-bottom:1px solid var(--line)}
 .sun{color:#e5484d}.sat{color:#3b7ddd}
-#grid{flex:1;min-height:0;display:flex;flex-direction:column;touch-action:pan-y;padding-bottom:env(safe-area-inset-bottom)}
+#grid{flex:1;min-height:0;display:flex;flex-direction:column;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;padding-bottom:env(safe-area-inset-bottom)}
 .week{flex:1;min-height:0;position:relative;border-bottom:1px solid var(--line);overflow:hidden}
 .cells,.bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
 .cells{position:absolute;inset:0}
@@ -131,4 +131,15 @@ header #prevBtn,header #nextBtn{font-size:24px;line-height:1}
 .viewer button{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;width:42px;height:42px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:18px;border:1px solid #666}
 .viewer.zoom{display:block}
 .viewer.zoom img{max-width:none;max-height:none;width:260%;cursor:zoom-out}
+
+/* 끌어서 옮기기 */
+.cell.drop{background:#fde3e4;box-shadow:inset 0 0 0 2px var(--accent)}
+.ghost{position:fixed;z-index:20;transform:translate(-50%,-140%);padding:6px 12px;border-radius:8px;color:#fff;font-weight:800;font-size:13px;box-shadow:0 6px 18px rgba(0,0,0,.35);pointer-events:none;max-width:60vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ask{position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:24px}
+.ask>div{background:#fff;border-radius:18px;padding:18px;width:100%;max-width:320px;display:flex;flex-direction:column;gap:10px;text-align:center}
+.ask strong{font-size:17px;overflow-wrap:anywhere}
+.ask span{color:var(--sub)}
+.ask .primary{padding:15px 0;font-size:17px}
+.ask .primary+.primary{background:var(--ink)}
+.ask .cancel{color:var(--sub);padding:6px}
 
