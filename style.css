@@ -108,4 +108,30 @@ header #prevBtn,header #nextBtn{font-size:24px;line-height:1}
 .sheet-head{background:var(--ink);color:#fff;border-bottom:3px solid var(--accent)}
 .sheet-head button{color:#fff!important}
 .sheet-head .primary{background:var(--accent)}
-#toast{background:var(--ink);border-left:4px solid var(--accent)}
+#toast{background:var(--ink);border:1px solid var(--accent);width:max-content}
+
+/* 주니어 출석부 막대 · 옮기기/복사 */
+#attBar{display:flex;align-items:center;gap:6px;padding:7px 10px;background:#fdf0f0;border-bottom:1px solid #f6d5d6;flex:none}
+#attBar span{flex:1;font-weight:800;font-size:14px;white-space:nowrap}
+#attBar button{background:var(--ink);color:#fff;font-weight:700;font-size:13px;border-radius:999px;padding:6px 16px}
+#pickBar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--accent);color:#fff;flex:none}
+#pickBar div{flex:1;min-width:0}
+#pickBar strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pickBar span{font-size:12px}
+#pickBar button{background:#fff;color:var(--accent);font-weight:800;border-radius:999px;padding:7px 18px;flex:none}
+.acts{display:flex;gap:8px;margin:0 0 12px}
+.acts button{flex:1;border:1px solid #ddd;border-radius:12px;padding:11px 0;font-weight:700}
+.seg{display:flex;gap:6px;margin-bottom:10px}
+.seg button{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px 0;font-weight:800}
+.seg button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.sheet-body>.wide.primary{margin:8px 0 6px}
+.att{padding:14px 0 4px;border-bottom:1px solid var(--line)}
+.att header{display:flex;align-items:baseline;gap:8px;padding:0 0 6px}
+.att header span{font-size:12px;color:var(--sub)}
+.att header button{margin-left:auto;font-size:12px;color:var(--sub)}
+.att img{width:100%;border-radius:10px;display:block;cursor:zoom-in;margin-bottom:8px}
+.viewer{overflow:auto}
+.viewer button{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;width:42px;height:42px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:18px;border:1px solid #666}
+.viewer.zoom{display:block}
+.viewer.zoom img{max-width:none;max-height:none;width:260%;cursor:zoom-out}
+

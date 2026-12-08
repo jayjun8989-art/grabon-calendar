@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.4';
+const VERSION = '1.0.5';
 const SHARED_EMAIL = 'timetree@oncle.local';
 const ADMIN_EMAIL = 'grabon@oncle.local';
 const SB_URL = 'https://iknidqosbmqzgkhfaktc.supabase.co';
@@ -81,7 +81,16 @@ function openSheet({ title, actions = [], body, footer, tall, refresh }) {
 }
 function closeTop() { const s = stack.pop(); if (s) s.el.remove(); }
 let afterPop = null;
+let skipPop = false;
+function closeAll() {
+  const n = stack.length;
+  if (!n) return;
+  stack.splice(0).forEach((s) => s.el.remove());
+  skipPop = true;
+  history.go(-n);
+}
 window.addEventListener('popstate', () => {
+  if (skipPop) { skipPop = false; return; }
   closeTop();
   const next = afterPop; afterPop = null;
   if (next) next();
@@ -134,7 +143,7 @@ function render() {
       const day = addDays(ws, i);
       cells.append(h('button', {
         class: 'cell' + (day.startsWith(state.month) ? '' : ' out') + (day === now ? ' today' : ''),
-        'aria-label': fmtDay(day), 'data-day': day, onclick: () => openDay(day),
+        'aria-label': fmtDay(day), 'data-day': day, onclick: () => (state.pick ? placeOn(day) : openDay(day)),
       }, h('b', { class: i === 0 ? 'sun' : i === 6 ? 'sat' : '' }, String(toDate(day).getUTCDate()))));
     }
     const bars = h('div', { class: 'bars' });
@@ -251,10 +260,7 @@ async function openEvent(id) {
           await drawComments(); load();
         } }, '삭제') : null),
       c.body ? h('p', {}, linkify(c.body)) : null,
-      urls[c.photo_path] ? h('img', { src: urls[c.photo_path], alt: '첨부 사진', onclick: () => {
-        const v = h('div', { class: 'viewer', onclick: () => v.remove() }, h('img', { src: urls[c.photo_path], alt: '' }));
-        document.body.append(v);
-      } }) : null)));
+      urls[c.photo_path] ? h('img', { src: urls[c.photo_path], alt: '첨부 사진', onclick: () => openViewer(urls[c.photo_path]) }) : null)));
   }
 
   async function draw() {
@@ -270,6 +276,9 @@ async function openEvent(id) {
       e.remind_min !== null ? h('div', { class: 'meta' }, '⏰ ' + (remind ? remind[1] : e.remind_min + '분 전')) : '',
       e.memo ? h('div', { class: 'meta' }, linkify(e.memo)) : '',
       h('div', { class: 'by' }, `${e.author} 작성` + (e.updated_by && e.updated_by !== e.author ? ` · ${e.updated_by} 수정` : '')));
+    info.firstChild.after(h('div', { class: 'acts' },
+      h('button', { onclick: () => startPick(e, 'move') }, '📅 옮기기'),
+      h('button', { onclick: () => startPick(e, 'copy') }, '📄 복사')));
     await drawComments();
   }
 
@@ -290,15 +299,128 @@ async function openEvent(id) {
   await draw();
 }
 
-// 긴 변 1600px JPEG 로 줄여서 업로드
-async function shrink(file) {
+// 긴 변 1600px(출석부는 2200px) JPEG 로 줄여서 업로드
+async function shrink(file, max = 1600) {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = h('canvas', { width: Math.round(bmp.width * scale), height: Math.round(bmp.height * scale) });
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
   ctx.drawImage(bmp, 0, 0, c.width, c.height);
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('사진 변환 실패'))), 'image/jpeg', 0.82));
+}
+
+// ---------- 옮기기 · 복사 (달력에서 날짜를 눌러서) ----------
+function startPick(e, mode) {
+  state.pick = { event: e, mode, made: new Map(), busy: false };
+  closeAll();
+  drawPickBar();
+}
+function endPick() { state.pick = null; drawPickBar(); }
+function drawPickBar() {
+  const p = state.pick, bar = $('pickBar');
+  bar.hidden = !p;
+  $('addBtn').hidden = !!p;
+  if (p) {
+    const what = p.mode === 'move' ? '옮길 날짜를 누르세요' : p.made.size ? `${p.made.size}곳에 복사됨 · 더 누르거나 완료` : '복사할 날짜를 누르세요 (여러 날 가능)';
+    bar.replaceChildren(
+      h('div', {}, h('strong', {}, p.event.title), h('span', {}, what)),
+      h('button', { onclick: endPick }, p.made.size ? '완료' : '취소'));
+  }
+  if (state.month) render();
+}
+async function placeOn(day) {
+  const p = state.pick;
+  if (!p || p.busy) return;
+  const e = p.event;
+  const end = addDays(day, diffDays(e.start_date, e.end_date));
+  p.busy = true;
+  try {
+    if (p.mode === 'move') {
+      if (day === e.start_date) { toast('원래 날짜예요. 다른 날을 누르세요'); return; }
+      if (!confirm(`'${e.title}'\n${fmtDay(e.start_date)} → ${fmtDay(day)} 로 옮길까요?`)) return;
+      check(await sb.from('cal_events').update({ start_date: day, end_date: end, updated_by: state.name, device }).eq('id', e.id));
+      endPick(); await load(); toast(fmtDay(day) + '로 옮겼어요');
+    } else if (p.made.has(day)) {
+      // 같은 날을 다시 누르면 방금 만든 복사본을 취소
+      check(await sb.from('cal_events').update({ deleted_at: new Date().toISOString(), updated_by: state.name, device }).eq('id', p.made.get(day)));
+      p.made.delete(day); drawPickBar(); await load(); toast(fmtDay(day) + ' 복사를 취소했어요');
+    } else {
+      const row = {
+        title: e.title, start_date: day, end_date: end, start_time: e.start_time, end_time: e.end_time, color: e.color,
+        location: e.location, memo: e.memo, remind_min: e.remind_min, author: state.name, updated_by: state.name, device,
+      };
+      const made = check(await sb.from('cal_events').insert(row).select('id').single());
+      p.made.set(day, made.id); drawPickBar(); await load(); toast(fmtDay(day) + '에 복사했어요');
+    }
+  } catch { /* check 가 안내함 */ }
+  finally { p.busy = false; }
+}
+
+// ---------- 주니어 출석부 (사진) ----------
+const CENTERS = [['GRABIT', '그랩잇'], ['ONCLE', '온클']];
+function openSheets(first) {
+  let center = first, limit = 6, seq = 0;
+  const tabs = h('div', { class: 'seg' });
+  const note = h('input', { placeholder: '제목 (예: 12월 2주차)', maxLength: 100 });
+  const file = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+  const upload = h('button', { class: 'primary wide', onclick: () => file.click() }, '📷 출석부 사진 올리기');
+  const list = h('div');
+
+  file.onchange = async () => {
+    const files = [...file.files];
+    if (!files.length) return;
+    upload.disabled = true;
+    const to = center;
+    const title = note.value.trim() || `${Number(today().slice(5, 7))}월 ${CENTERS.find((c) => c[0] === to)[1]} 주니어`;
+    try {
+      for (const [i, f] of files.entries()) {
+        toast(`사진 올리는 중… (${i + 1}/${files.length})`);
+        const blob = await shrink(f, 2200);
+        const photo_path = `attendance/${crypto.randomUUID()}.jpg`;
+        check(await sb.storage.from('cal-photos').upload(photo_path, blob, { contentType: 'image/jpeg' }));
+        check(await sb.from('cal_sheets').insert({ center: to, photo_path, note: title, author: state.name, device }));
+      }
+      note.value = '';
+      toast('올렸어요');
+      await draw();
+    } catch (e) { if (!e?.code) toast('사진을 올리지 못했어요'); }
+    finally { upload.disabled = false; file.value = ''; }
+  };
+
+  async function draw() {
+    const mine = ++seq;
+    tabs.replaceChildren(...CENTERS.map(([code, label]) => h('button', {
+      class: code === center ? 'on' : '',
+      onclick: () => { center = code; limit = 6; store.set('sheetCenter', code); list.replaceChildren(); draw(); },
+    }, label)));
+    const rows = check(await sb.from('cal_sheets').select('*').eq('center', center).is('deleted_at', null).order('created_at', { ascending: false }).limit(limit + 1));
+    const shown = rows.slice(0, limit);
+    const urls = {};
+    if (shown.length) for (const u of check(await sb.storage.from('cal-photos').createSignedUrls(shown.map((r) => r.photo_path), 3600))) urls[u.path] = u.signedUrl;
+    if (mine !== seq) return;
+    list.replaceChildren(
+      ...(shown.length ? shown.map((r) => h('div', { class: 'att' },
+        h('header', {}, h('b', {}, r.note || '주니어 출석부'), h('span', {}, `${r.created_at.slice(2, 10).replaceAll('-', '.')} ${r.author}`),
+          h('button', { onclick: async () => {
+            if (!confirm('이 출석부 사진을 지울까요?')) return;
+            check(await sb.from('cal_sheets').update({ deleted_at: new Date().toISOString() }).eq('id', r.id));
+            draw();
+          } }, '삭제')),
+        urls[r.photo_path] ? h('img', { src: urls[r.photo_path], alt: r.note || '출석부 사진', loading: 'lazy', onclick: () => openViewer(urls[r.photo_path]) }) : h('div', { class: 'empty' }, '사진을 불러오지 못했어요')))
+        : [h('div', { class: 'empty' }, '아직 올린 사진이 없어요')]),
+      rows.length > limit ? h('button', { class: 'pill wide', onclick: () => { limit += 12; draw(); } }, '지난 출석부 더 보기') : '');
+  }
+
+  const s = openSheet({ title: '주니어 출석부', tall: true, body: [tabs, note, upload, file, list], refresh: () => draw() });
+  s.drawComments = draw; // 다른 기기에서 올리면 바로 보이게
+  draw();
+}
+// 사진 크게 보기: 누르면 확대/축소, ✕ 로 닫기
+function openViewer(src) {
+  const img = h('img', { src, alt: '', onclick: () => v.classList.toggle('zoom') });
+  const v = h('div', { class: 'viewer' }, img, h('button', { 'aria-label': '닫기', onclick: () => v.remove() }, '✕'));
+  document.body.append(v);
 }
 
 // ---------- 일정 작성/수정 ----------
@@ -536,6 +658,7 @@ async function start() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'cal_events' }, scheduleReload)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'cal_comments' }, scheduleReload)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'cal_labels' }, scheduleReload)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'cal_sheets' }, scheduleReload)
     .subscribe();
   const deep = location.href;
   history.replaceState({ depth: 0 }, '', location.pathname);
@@ -562,6 +685,7 @@ $('monthPick').onchange = (e) => e.target.value && goMonth(e.target.value);
 $('addBtn').onclick = () => openForm(null, state.month === today().slice(0, 7) ? today() : state.month + '-01');
 $('searchBtn').onclick = openSearch;
 $('menuBtn').onclick = openMenu;
+for (const b of document.querySelectorAll('#attBar button')) b.onclick = () => openSheets(b.dataset.center);
 
 let touch = null;
 $('grid').addEventListener('touchstart', (e) => (touch = [e.touches[0].clientX, e.touches[0].clientY]), { passive: true });
