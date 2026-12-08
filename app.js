@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.3';
+const VERSION = '1.0.4';
 const SHARED_EMAIL = 'timetree@oncle.local';
 const ADMIN_EMAIL = 'grabon@oncle.local';
 const SB_URL = 'https://iknidqosbmqzgkhfaktc.supabase.co';

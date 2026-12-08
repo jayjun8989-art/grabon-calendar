@@ -1,5 +1,5 @@
-const CACHE = 'grabon-cal-v1';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'supabase.js', 'manifest.webmanifest', 'icon-192.png'];
+const CACHE = 'grabon-cal-v2';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'supabase.js', 'manifest.webmanifest', 'icon-192.png', 'logo.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
