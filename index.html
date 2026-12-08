@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="그랩온 달력">
+<title>그랩온 달력</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="login" class="center-screen" hidden>
+  <form id="loginForm">
+    <img src="icon-192.png" alt="" width="72" height="72">
+    <h1>그랩온 달력</h1>
+    <p>직원 계정으로 로그인하세요.</p>
+    <input id="loginId" placeholder="아이디" autocomplete="username" autocapitalize="off" required>
+    <input id="loginPw" type="password" placeholder="비밀번호" autocomplete="current-password" required>
+    <input id="loginName" placeholder="내 이름 (일정에 표시)" maxlength="20" required>
+    <button class="primary">로그인</button>
+    <div id="loginErr" class="err"></div>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <button id="titleBtn" class="title"></button>
+    <input id="monthPick" type="month" aria-label="월 선택">
+    <span class="grow"></span>
+    <button id="prevBtn" class="icon" aria-label="이전 달">‹</button>
+    <button id="todayBtn" class="pill">오늘</button>
+    <button id="nextBtn" class="icon" aria-label="다음 달">›</button>
+    <button id="searchBtn" class="icon" aria-label="검색">🔍</button>
+    <button id="menuBtn" class="icon" aria-label="설정">☰</button>
+  </header>
+  <div id="filters"></div>
+  <div id="dow"><span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span></div>
+  <main id="grid"></main>
+  <button id="addBtn" aria-label="일정 추가">＋</button>
+</div>
+
+<div id="sheets"></div>
+<div id="toast" hidden></div>
+
+<script src="supabase.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
