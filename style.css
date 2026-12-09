@@ -142,4 +142,5 @@ header #prevBtn,header #nextBtn{font-size:24px;line-height:1}
 .ask .primary{padding:15px 0;font-size:17px}
 .ask .primary+.primary{background:var(--ink)}
 .ask .cancel{color:var(--sub);padding:6px}
-
+.bar.lifted{opacity:.3}
+.ghost{opacity:.9}

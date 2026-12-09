@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.8';
+const VERSION = '1.0.9';
 const SHARED_EMAIL = 'timetree@oncle.local';
 const ADMIN_EMAIL = 'grabon@oncle.local';
 const SB_URL = 'https://iknidqosbmqzgkhfaktc.supabase.co';
@@ -387,6 +387,7 @@ function liftDrag() {
   if (!drag || drag.on) return;
   drag.on = true;
   navigator.vibrate?.(25);
+  document.querySelectorAll(`.bar[data-id="${drag.event.id}"]`).forEach((b) => b.classList.add('lifted')); // 잡은 일정은 투명하게
   drag.ghost = h('div', { class: 'ghost', style: `background:${COLORS[drag.event.color]}` }, drag.event.title);
   document.body.append(drag.ghost);
   moveGhost(drag.x, drag.y);
@@ -401,6 +402,7 @@ function stopDrag() {
   if (!drag) return;
   clearTimeout(drag.timer);
   drag.ghost?.remove();
+  document.querySelectorAll('.bar.lifted').forEach((b) => b.classList.remove('lifted'));
   document.querySelectorAll('.cell.drop').forEach((c) => c.classList.remove('drop'));
   drag = null;
 }
