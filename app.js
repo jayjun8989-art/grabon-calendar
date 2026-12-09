@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.9';
+const VERSION = '1.0.10';
 const SHARED_EMAIL = 'timetree@oncle.local';
 const ADMIN_EMAIL = 'grabon@oncle.local';
 const SB_URL = 'https://iknidqosbmqzgkhfaktc.supabase.co';
@@ -416,7 +416,7 @@ function initDrag() {
     const event = bar && state.events.find((e) => e.id === bar.dataset.id);
     if (!event) return;
     drag = { event, from: cell.dataset.day, x: ev.clientX, y: ev.clientY, x0: ev.clientX, y0: ev.clientY, touch: ev.pointerType !== 'mouse', on: false };
-    if (drag.touch) drag.timer = setTimeout(liftDrag, 350);
+    drag.timer = setTimeout(liftDrag, 350); // 마우스도 꾹 누르면 바로 잡힌다
   });
   window.addEventListener('pointermove', (ev) => {
     if (!drag) return;
