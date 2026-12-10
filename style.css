@@ -38,11 +38,11 @@ header #prevBtn,header #nextBtn{font-size:24px;line-height:1}
 .cell b{font-size:12px;font-weight:600;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border-radius:50%}
 .cell.out b{opacity:.3}
 .cell.today b{background:var(--accent);color:#fff}
-.bars{position:absolute;left:0;right:0;top:25px;grid-auto-rows:17px;row-gap:2px;pointer-events:none}
-.bar{margin:0 1px;border-radius:4px;font-size:10.5px;line-height:17px;padding:0 3px;white-space:nowrap;overflow:hidden;color:#fff;font-weight:600}
+.bars{position:absolute;left:0;right:0;top:25px;grid-auto-rows:21px;row-gap:2px;pointer-events:none}
+.bar{margin:0 1px;border-radius:4px;font-size:13px;line-height:21px;padding:0 2px;white-space:nowrap;overflow:hidden;color:#fff;font-weight:600}
 .bar.timed{background:transparent!important;color:var(--fg);border-left:3px solid;border-radius:0;font-weight:500}
 .bar.out{opacity:.4}
-.more{font-size:10px;color:var(--sub);text-align:center;line-height:17px}
+.more{font-size:12px;color:var(--sub);text-align:center;line-height:21px}
 #addBtn{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));width:54px;height:54px;border-radius:50%;background:var(--accent);color:#fff;font-size:28px;box-shadow:0 4px 14px rgba(0,0,0,.22)}
 
 .scrim{z-index:3;position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center}

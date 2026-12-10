@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.11';
+const VERSION = '1.0.12';
 const SHARED_EMAIL = 'timetree@oncle.local';
 const ADMIN_EMAIL = 'grabon@oncle.local';
 const SB_URL = 'https://iknidqosbmqzgkhfaktc.supabase.co';
@@ -152,7 +152,7 @@ function render() {
     rows.push({ row, bars, ws, we });
   }
   for (const { row, bars, ws, we } of rows) {
-    const capacity = Math.max(1, Math.floor((row.clientHeight - 25) / 19));
+    const capacity = Math.max(1, Math.floor((row.clientHeight - 25) / 23));
     const lanes = [];
     const placed = [];
     for (const e of events.filter((x) => x.start_date <= we && x.end_date >= ws)) {
