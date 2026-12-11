@@ -37,6 +37,8 @@ header #prevBtn,header #nextBtn{font-size:24px;line-height:1}
 .cell{text-align:left;padding:3px 4px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;border-right:1px solid #f6f6f6}
 .cell b{font-size:12px;font-weight:600;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border-radius:50%}
 .cell.out b{opacity:.3}
+.cell{position:relative}.hol{position:absolute;top:7px;left:24px;right:0;font-size:9.5px;line-height:12px;color:#e5484d;font-weight:700;white-space:nowrap;overflow:hidden;letter-spacing:-.5px}
+.cell.out .hol{opacity:.3}
 .cell.today b{background:var(--accent);color:#fff}
 .bars{position:absolute;left:0;right:0;top:25px;grid-auto-rows:21px;row-gap:2px;pointer-events:none}
 .bar{margin:0 1px;border-radius:4px;font-size:13px;line-height:21px;padding:0 2px;white-space:nowrap;overflow:hidden;color:#fff;font-weight:600}
