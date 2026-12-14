@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.15';
+const VERSION = '1.0.16';
 // 공휴일(센터는 쉬지 않음, 표시만). 해마다 추가
 const HOLIDAYS = { '2026-01-01': '신정', '2026-02-16': '연휴', '2026-02-17': '설날', '2026-02-18': '연휴', '2026-03-01': '삼일절', '2026-03-02': '대체', '2026-05-01': '노동절', '2026-05-05': '어린이', '2026-05-24': '석탄일', '2026-05-25': '대체', '2026-06-03': '선거일', '2026-06-06': '현충일', '2026-07-17': '제헌절', '2026-08-15': '광복절', '2026-08-17': '대체', '2026-09-24': '연휴', '2026-09-25': '추석', '2026-09-26': '연휴', '2026-10-03': '개천절', '2026-10-05': '대체', '2026-10-09': '한글날', '2026-12-25': '성탄절', '2027-01-01': '신정', '2027-02-06': '연휴', '2027-02-07': '설날', '2027-02-08': '연휴', '2027-02-09': '대체', '2027-03-01': '삼일절', '2027-05-01': '노동절', '2027-05-03': '대체', '2027-05-05': '어린이', '2027-05-13': '석탄일', '2027-06-06': '현충일', '2027-07-17': '제헌절', '2027-07-19': '대체', '2027-08-15': '광복절', '2027-08-16': '대체', '2027-09-14': '연휴', '2027-09-15': '추석', '2027-09-16': '연휴', '2027-10-03': '개천절', '2027-10-04': '대체', '2027-10-09': '한글날', '2027-10-11': '대체', '2027-12-25': '성탄절', '2027-12-27': '대체', '2028-01-01': '신정', '2028-01-26': '연휴', '2028-01-27': '설날', '2028-01-28': '연휴', '2028-03-01': '삼일절', '2028-04-12': '선거일', '2028-05-01': '노동절', '2028-05-02': '석탄일', '2028-05-05': '어린이', '2028-06-06': '현충일', '2028-07-17': '제헌절', '2028-08-15': '광복절', '2028-10-02': '연휴', '2028-10-03': '추석', '2028-10-04': '연휴', '2028-10-05': '대체', '2028-10-09': '한글날', '2028-12-25': '성탄절', '2029-01-01': '신정', '2029-02-12': '연휴', '2029-02-13': '설날', '2029-02-14': '연휴', '2029-03-01': '삼일절', '2029-05-01': '노동절', '2029-05-05': '어린이', '2029-05-07': '대체', '2029-05-20': '석탄일', '2029-05-21': '대체', '2029-06-06': '현충일', '2029-07-17': '제헌절', '2029-08-15': '광복절', '2029-09-21': '연휴', '2029-09-22': '추석', '2029-09-23': '연휴', '2029-09-24': '대체', '2029-10-03': '개천절', '2029-10-09': '한글날', '2029-12-25': '성탄절', '2030-01-01': '신정', '2030-02-02': '연휴', '2030-02-03': '설날', '2030-02-04': '연휴', '2030-02-05': '대체', '2030-03-01': '삼일절', '2030-05-01': '노동절', '2030-05-05': '어린이', '2030-05-06': '대체', '2030-05-09': '석탄일', '2030-06-06': '현충일', '2030-07-17': '제헌절', '2030-08-15': '광복절', '2030-09-11': '연휴', '2030-09-12': '추석', '2030-09-13': '연휴', '2030-10-03': '개천절', '2030-10-09': '한글날', '2030-12-25': '성탄절' };
 const SHARED_EMAIL = 'timetree@oncle.local';
@@ -7,6 +7,27 @@ const ADMIN_EMAIL = 'grabon@oncle.local';
 const SB_URL = 'https://iknidqosbmqzgkhfaktc.supabase.co';
 const SB_KEY = 'sb_publishable_lFAVbxnln3D2qTNpYEObPw_IrMj1dfo';
 const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { storageKey: 'grabon-calendar-auth' } });
+
+// ---------- 직원 로그인 (그랩온 운동일지 앱) ----------
+// 운동일지 앱에 직원코드로 로그인한 직원은 공용 비밀번호 없이 바로 들어온다.
+// 운동일지 앱과 주소(github.io)가 같아 그 로그인 정보(gb_tok)를 함께 본다. 운동일지 앱 안의 [타임트리] 탭은 이 화면을 iframe 으로 연다.
+const EMBED = window.parent !== window;
+if (EMBED) document.documentElement.classList.add('embed');
+const gbToken = () => { try { return localStorage.getItem('gb_tok') || ''; } catch { return ''; } };
+/** 직원 확인 (+ needSession 이면 공용 계정 로그인까지). 직원이 아니면 {ok:false}, 연결 실패면 null */
+async function staffLogin(needSession) {
+  const token = gbToken();
+  if (!token) return { ok: false };
+  try {
+    const res = await fetch(SB_URL + '/functions/v1/cal-staff', {
+      method: 'POST', headers: { 'content-type': 'application/json', apikey: SB_KEY },
+      body: JSON.stringify({ token, session: needSession }),
+    });
+    if (res.status === 403) return { ok: false };
+    if (!res.ok) return null;
+    return await res.json();
+  } catch { return null; }
+}
 
 // 타임트리와 비슷한 10색
 const COLORS = ['#2ecc87', '#3dc2c8', '#47b2f7', '#948078', '#6b7a8f', '#e73b3b', '#f35f8c', '#fb7f77', '#fdc02d', '#b38bdc'];
@@ -656,7 +677,7 @@ async function disablePush() {
 
 // ---------- 설정 ----------
 async function openMenu() {
-  const name = h('input', { value: state.name, maxLength: 20 });
+  const name = h('input', { value: state.name, maxLength: 20, disabled: !!state.staff });
   const sub = await currentSub().catch(() => null);
   const prefs = store.get('prefs', { changes: true, comments: true, reminders: true });
   const on = h('input', { type: 'checkbox', checked: !!sub && Notification.permission === 'granted', disabled: !pushSupported() });
@@ -696,12 +717,15 @@ async function openMenu() {
         h('label', { class: 'check' }, on, '이 기기에서 알림 받기'),
         pushSupported() ? prefBoxes : h('div', { class: 'meta' }, '아이폰은 사파리에서 [공유 → 홈 화면에 추가] 후 그 아이콘으로 열면 알림을 켤 수 있어요.')),
       h('div', { class: 'field' }, h('label', {}, '색상 이름 (모든 직원에게 공통)'), labelInputs),
-      h('button', { class: 'pill', onclick: async () => {
-        if (!confirm('로그아웃할까요?')) return;
-        await disablePush().catch(() => {});
-        await sb.auth.signOut({ scope: 'local' });
-        location.replace('./');
-      } }, '로그아웃'),
+      state.staff
+        ? h('div', { class: 'meta' }, '운동일지 앱에 직원코드로 로그인되어 있어요. 로그아웃은 운동일지 앱에서 하면 여기도 함께 풀려요.')
+        : h('button', { class: 'pill', onclick: async () => {
+          if (!confirm('로그아웃할까요?')) return;
+          leaving = true;
+          await disablePush().catch(() => {});
+          await sb.auth.signOut({ scope: 'local' });
+          location.replace('./');
+        } }, '로그아웃'),
       h('div', { class: 'by' }, 'GRABON Time Tree v' + VERSION),
     ],
   });
@@ -819,13 +843,57 @@ window.addEventListener('pointerup', (e) => {
 });
 let resizeTimer;
 window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => state.month && render(), 150); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && started) { checkUpdate(); scheduleReload(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && started) { checkUpdate(); scheduleReload(); recheckStaff(); } });
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'open' && started) openFromUrl(e.data.url); });
 }
-sb.auth.getSession().then(({ data }) => {
-  if (data.session && data.session.user.email === SHARED_EMAIL && state.name) start();
-  else { $('loginName').value = state.name; $('login').hidden = false; }
+let leaving = false;
+let staffCheckedAt = Date.now();
+/** 직원코드로 들어온 기기: 운동일지 앱에서 로그아웃했거나 직원에서 빠졌으면 여기서도 로그아웃 */
+async function recheckStaff() {
+  if (!store.get('viaStaff', false)) return;
+  if (gbToken() && Date.now() - staffCheckedAt < 30 * 60000) return;
+  staffCheckedAt = Date.now();
+  const r = await staffLogin(false);
+  if (r && r.ok === false) {
+    leaving = true;
+    store.set('viaStaff', false);
+    await sb.auth.signOut({ scope: 'local' });
+    location.reload();
+  }
+}
+// 공용 계정 로그인이 끊기면(비밀번호 교체 등) 직원은 운동일지 로그인으로 바로 다시 들어온다
+sb.auth.onAuthStateChange((event) => {
+  if (event === 'SIGNED_OUT' && started && !leaving && gbToken()) { leaving = true; location.reload(); }
 });
+
+async function boot() {
+  const { data } = await sb.auth.getSession();
+  let has = !!(data.session && data.session.user.email === SHARED_EMAIL);
+  const viaStaff = store.get('viaStaff', false);
+  const r = gbToken() || viaStaff ? await staffLogin(!has) : { ok: false };
+  if (r && r.ok) {
+    if (r.access_token) {
+      const { error } = await sb.auth.setSession({ access_token: r.access_token, refresh_token: r.refresh_token });
+      if (!error) { has = true; store.set('viaStaff', true); }
+    }
+    if (has) {
+      state.staff = true;
+      state.name = r.name; store.set('name', r.name);
+      start();
+      return;
+    }
+  } else if (r && has && viaStaff) {
+    // 운동일지 앱에서 로그아웃했거나 직원에서 빠짐 → 이 기기의 타임트리도 로그아웃
+    store.set('viaStaff', false);
+    await sb.auth.signOut({ scope: 'local' });
+    has = false;
+  }
+  if (has && state.name) { state.staff = store.get('viaStaff', false); start(); return; }
+  $('loginName').value = state.name;
+  $('login').hidden = false;
+  if (EMBED) $('loginErr').textContent = '직원은 운동일지 앱에 직원코드로 로그인하면 바로 열려요.';
+}
+boot();
