@@ -103,7 +103,7 @@ body.side-open #app{margin-right:min(440px,38vw)}
 #login h1{font-size:13px;font-weight:700;letter-spacing:.35em;color:#fff;margin-bottom:6px}
 #login p,#login .link{color:#9a9a9a}
 #login input{border-color:#333;background:#1c1c1c;color:#fff}
-#app>header{background:var(--ink);color:#fff;margin-top:calc(-1 * env(safe-area-inset-top));padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:8px;border-bottom:3px solid var(--accent)}
+#app>header{background:var(--ink);color:#fff;margin-top:calc(-1 * env(safe-area-inset-top));padding-top:calc(8px + env(safe-area-inset-top) + var(--top,0px));padding-bottom:8px;border-bottom:3px solid var(--accent)}
 #app>header button{color:#fff}
 #app>header .pill{border-color:#444}
 @media (max-width:379px){#app>header .title{font-size:18px}#app>header .att-btn{font-size:12px;padding:6px 9px}}
@@ -150,3 +150,10 @@ body.side-open #app{margin-right:min(440px,38vw)}
 .ask .cancel{color:var(--sub);padding:6px}
 .bar.lifted{opacity:.3}
 .ghost{opacity:.9}
+/* 화면 맞춤: 크기는 transform 으로 줄여서 터치 좌표가 어긋나지 않게 한다 */
+:root{--zoom:1;--top:0px}
+html.scaled #app{width:calc(100% / var(--zoom));height:calc(100dvh / var(--zoom));transform:scale(var(--zoom));transform-origin:0 0}
+html.embed #app{height:100%}
+html.embed.scaled #app{height:calc(100% / var(--zoom))}
+.stepper{align-items:center;gap:10px}.stepper .val{min-width:56px;text-align:center}
+#viewBtn{position:fixed;left:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:2;width:30px;height:30px;border-radius:50%;background:rgba(17,17,17,.55);color:#fff;font-size:15px;line-height:30px}
