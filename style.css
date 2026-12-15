@@ -56,6 +56,10 @@ header #prevBtn,header #nextBtn{font-size:24px;line-height:1}
 .sheet-head .primary{padding:7px 16px}
 .sheet-body{overflow-y:auto;padding:14px 16px calc(18px + env(safe-area-inset-bottom));flex:1;overscroll-behavior:contain}
 @media (min-width:700px){.scrim{align-items:center}.sheet{border-radius:18px}}
+/* 넓은 화면: 일정을 누르면 오른쪽에 세부·댓글 패널, 달력은 그대로 쓸 수 있다 */
+.scrim.side{inset:0 0 0 auto;width:min(440px,38vw);background:none;pointer-events:none;align-items:stretch;z-index:2}
+.sheet.side{pointer-events:auto;max-width:none;height:100dvh;max-height:none;border-radius:0;box-shadow:-6px 0 24px rgba(0,0,0,.14);border-left:1px solid var(--line)}
+body.side-open #app{margin-right:min(440px,38vw)}
 
 .row{display:flex;gap:8px;align-items:center}
 .field{margin-bottom:12px}

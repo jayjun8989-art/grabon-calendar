@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.17';
+const VERSION = '1.0.18';
 // 공휴일(센터는 쉬지 않음, 표시만). 해마다 추가
 const HOLIDAYS = { '2026-01-01': '신정', '2026-02-16': '연휴', '2026-02-17': '설날', '2026-02-18': '연휴', '2026-03-01': '삼일절', '2026-03-02': '대체', '2026-05-01': '노동절', '2026-05-05': '어린이', '2026-05-24': '석탄일', '2026-05-25': '대체', '2026-06-03': '선거일', '2026-06-06': '현충일', '2026-07-17': '제헌절', '2026-08-15': '광복절', '2026-08-17': '대체', '2026-09-24': '연휴', '2026-09-25': '추석', '2026-09-26': '연휴', '2026-10-03': '개천절', '2026-10-05': '대체', '2026-10-09': '한글날', '2026-12-25': '성탄절', '2027-01-01': '신정', '2027-02-06': '연휴', '2027-02-07': '설날', '2027-02-08': '연휴', '2027-02-09': '대체', '2027-03-01': '삼일절', '2027-05-01': '노동절', '2027-05-03': '대체', '2027-05-05': '어린이', '2027-05-13': '석탄일', '2027-06-06': '현충일', '2027-07-17': '제헌절', '2027-07-19': '대체', '2027-08-15': '광복절', '2027-08-16': '대체', '2027-09-14': '연휴', '2027-09-15': '추석', '2027-09-16': '연휴', '2027-10-03': '개천절', '2027-10-04': '대체', '2027-10-09': '한글날', '2027-10-11': '대체', '2027-12-25': '성탄절', '2027-12-27': '대체', '2028-01-01': '신정', '2028-01-26': '연휴', '2028-01-27': '설날', '2028-01-28': '연휴', '2028-03-01': '삼일절', '2028-04-12': '선거일', '2028-05-01': '노동절', '2028-05-02': '석탄일', '2028-05-05': '어린이', '2028-06-06': '현충일', '2028-07-17': '제헌절', '2028-08-15': '광복절', '2028-10-02': '연휴', '2028-10-03': '추석', '2028-10-04': '연휴', '2028-10-05': '대체', '2028-10-09': '한글날', '2028-12-25': '성탄절', '2029-01-01': '신정', '2029-02-12': '연휴', '2029-02-13': '설날', '2029-02-14': '연휴', '2029-03-01': '삼일절', '2029-05-01': '노동절', '2029-05-05': '어린이', '2029-05-07': '대체', '2029-05-20': '석탄일', '2029-05-21': '대체', '2029-06-06': '현충일', '2029-07-17': '제헌절', '2029-08-15': '광복절', '2029-09-21': '연휴', '2029-09-22': '추석', '2029-09-23': '연휴', '2029-09-24': '대체', '2029-10-03': '개천절', '2029-10-09': '한글날', '2029-12-25': '성탄절', '2030-01-01': '신정', '2030-02-02': '연휴', '2030-02-03': '설날', '2030-02-04': '연휴', '2030-02-05': '대체', '2030-03-01': '삼일절', '2030-05-01': '노동절', '2030-05-05': '어린이', '2030-05-06': '대체', '2030-05-09': '석탄일', '2030-06-06': '현충일', '2030-07-17': '제헌절', '2030-08-15': '광복절', '2030-09-11': '연휴', '2030-09-12': '추석', '2030-09-13': '연휴', '2030-10-03': '개천절', '2030-10-09': '한글날', '2030-12-25': '성탄절' };
 const SHARED_EMAIL = 'timetree@oncle.local';
@@ -89,10 +89,17 @@ function check(res) {
 
 // ---------- 시트(팝업) + 뒤로가기 ----------
 const stack = [];
-function openSheet({ title, actions = [], body, footer, tall, refresh }) {
+const WIDE = () => matchMedia('(min-width:900px)').matches;
+function syncSide() {
+  const on = stack.some((s) => s.side);
+  if (document.body.classList.contains('side-open') === on) return;
+  document.body.classList.toggle('side-open', on);
+  requestAnimationFrame(() => state.month && render()); // 달력 폭이 바뀌므로 다시 그린다
+}
+function openSheet({ title, actions = [], body, footer, tall, refresh, side }) {
   const titleEl = h('h2', {}, title);
   const bodyEl = h('div', { class: 'sheet-body' }, body);
-  const sheet = h('div', { class: 'sheet' + (tall ? ' tall' : '') },
+  const sheet = h('div', { class: 'sheet' + (tall ? ' tall' : '') + (side ? ' side' : '') },
     h('div', { class: 'sheet-head' }, h('button', { onclick: () => history.back(), 'aria-label': '닫기' }, '✕'), titleEl, actions),
     bodyEl, footer);
   // 뒤에 보이는 달력을 누르면 바로 닫는다. 쓰던 내용이 있으면 실수로 날리지 않게 그대로 둔다
@@ -100,20 +107,22 @@ function openSheet({ title, actions = [], body, footer, tall, refresh }) {
   const mark = (e) => { if (e.target.type !== 'search') dirty = true; };
   sheet.addEventListener('input', mark);
   sheet.addEventListener('change', mark);
-  const scrim = h('div', { class: 'scrim', onclick: (e) => { if (e.target === scrim && !dirty) closeAll(); } }, sheet);
+  const scrim = h('div', { class: 'scrim' + (side ? ' side' : ''), onclick: (e) => { if (!side && e.target === scrim && !dirty) closeAll(); } }, sheet);
   $('sheets').append(scrim);
-  const entry = { el: scrim, body: bodyEl, title: titleEl, refresh };
+  const entry = { el: scrim, body: bodyEl, title: titleEl, refresh, side };
   stack.push(entry);
   history.pushState({ depth: stack.length }, '');
+  syncSide();
   return entry;
 }
-function closeTop() { const s = stack.pop(); if (s) s.el.remove(); }
+function closeTop() { const s = stack.pop(); if (s) s.el.remove(); syncSide(); }
 let afterPop = null;
 let skipPop = false;
 function closeAll() {
   const n = stack.length;
   if (!n) return;
   stack.splice(0).forEach((s) => s.el.remove());
+  syncSide();
   skipPop = true;
   history.go(-n);
 }
@@ -171,7 +180,13 @@ function render() {
       const day = addDays(ws, i);
       cells.append(h('button', {
         class: 'cell' + (day.startsWith(state.month) ? '' : ' out') + (day === now ? ' today' : ''),
-        'aria-label': fmtDay(day), 'data-day': day, onclick: () => (state.pick ? placeOn(day) : openDay(day)),
+        'aria-label': fmtDay(day), 'data-day': day,
+        onclick: (ev) => {
+          if (state.pick) return placeOn(day);
+          // 일정 줄을 눌렀으면 바로 세부·댓글, 빈 곳이면 그날 목록
+          const bar = ev.clientX || ev.clientY ? barAt(ev.clientX, ev.clientY, ev.currentTarget) : null;
+          bar ? showEvent(bar.dataset.id) : openDay(day);
+        },
       }, h('b', { class: HOLIDAYS[day] || i === 0 ? 'sun' : i === 6 ? 'sat' : '' }, String(toDate(day).getUTCDate())),
       HOLIDAYS[day] ? h('span', { class: 'hol' }, HOLIDAYS[day]) : ''));
     }
@@ -232,10 +247,11 @@ function eventItem(e, onclick, dayLabel) {
 
 // ---------- 하루 보기 ----------
 function openDay(day) {
+  if (stack.at(-1)?.side) { closeThen(() => openDay(day)); return; } // 오른쪽 패널은 닫고 목록을 연다
   const fill = (el) => {
     const list = visible().filter((e) => e.start_date <= day && e.end_date >= day).sort((a, b) => hm(a.start_time).localeCompare(hm(b.start_time)));
     el.replaceChildren(
-      ...(list.length ? list.map((e) => eventItem(e, () => openEvent(e.id))) : [h('div', { class: 'empty' }, '일정이 없어요')]),
+      ...(list.length ? list.map((e) => eventItem(e, () => (WIDE() ? closeThen(() => openEvent(e.id)) : openEvent(e.id)))) : [h('div', { class: 'empty' }, '일정이 없어요')]),
       h('button', { class: 'primary wide', onclick: () => openForm(null, day) }, '＋ 일정 추가'));
   };
   const s = openSheet({ title: fmtDay(day), body: [], refresh: () => fill(s.body) });
@@ -245,6 +261,13 @@ function openDay(day) {
 // ---------- 일정 상세 + 댓글 ----------
 async function fetchEvent(id) {
   return check(await sb.from('cal_events').select(EVENT_COLS).eq('id', id).maybeSingle());
+}
+// 일정 줄을 눌렀을 때: 넓은 화면은 오른쪽 패널, 폰은 아래에서 올라오는 창
+function showEvent(id) {
+  const top = stack[stack.length - 1];
+  if (top?.side && top.eventId !== id) { afterPop = () => openEvent(id); history.back(); return; }
+  if (top?.side) return;
+  openEvent(id);
 }
 async function openEvent(id) {
   const info = h('div'), comments = h('div');
@@ -313,7 +336,7 @@ async function openEvent(id) {
   }
 
   const s = openSheet({
-    title: '일정', tall: true, body: [info, comments], refresh: () => draw(),
+    title: '일정', tall: true, side: WIDE(), body: [info, comments], refresh: () => draw(),
     footer: h('div', { class: 'composer' }, photoBtn, file, text, send),
     actions: [
       h('button', { onclick: () => current && !current.deleted_at && openForm(current) }, '수정'),
