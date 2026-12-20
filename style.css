@@ -187,3 +187,62 @@ html,body{overscroll-behavior-y:none}
   #app>header .pill{padding:6px 9px;font-size:12px}
   #app>header .icon{width:30px!important;height:30px!important;font-size:16px}
 }
+
+/* 주니어 출석 (junior.js) — 달력 칸 숫자: 검정=오늘·앞으로, 빨강=지난 날 체크 안 한 아이 있음, 회색=다 체크함 */
+.jrb{position:absolute;top:4px;right:2px;font-size:9.5px;line-height:14px;font-weight:800;padding:0 4px;border-radius:7px;background:var(--ink);color:#fff;letter-spacing:-.3px;font-variant-numeric:tabular-nums;pointer-events:none}
+.jrb.short{background:var(--accent)}
+.jrb.done{background:#d5d8dc;color:#333}
+.cell.out .jrb{opacity:.35}
+.cell.jr .hol{right:30px}
+@media (min-width:700px){.jrb{font-size:11px;line-height:16px;padding:0 6px;right:4px}.jrb::before{content:'주니어 '}.cell.jr .hol{right:84px}}
+.jr-day{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;margin-bottom:10px;border-radius:12px;background:var(--ink);color:#fff;text-align:left}
+.jr-day b{flex:1}
+.jr-day span{font-weight:700;font-variant-numeric:tabular-nums;font-size:14px}
+.jr-day i{font-style:normal;font-size:20px;opacity:.7}
+.jr-nav{display:flex;align-items:center;gap:6px;margin:2px 0 10px}
+.jr-nav .icon{border:1px solid var(--line);font-size:20px}
+.jr-date{flex:1;font-size:17px;font-weight:800;padding:6px 4px;border-radius:10px;white-space:nowrap}
+.jr-date small{font-size:12px;color:var(--sub)}
+.jr-tot{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.st{font-style:normal;font-size:12px;font-weight:800;padding:3px 9px;border-radius:999px;background:var(--soft);color:var(--sub);flex:none;font-variant-numeric:tabular-nums}
+.st-present{background:#e3f5ea;color:#157a46}
+.st-absent{background:#fde3e4;color:#c4121a}
+.st-canceled{background:#fdf0dc;color:#9a5a00}
+.jr-slot{border:1px solid var(--line);border-radius:14px;margin-bottom:12px;overflow:hidden}
+.jr-sh{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;background:var(--soft)}
+.jr-sh b{font-size:17px;font-variant-numeric:tabular-nums}
+.jr-sh span{font-size:12px;color:var(--sub);min-width:0}
+.jr-sh .pill{background:#fff;white-space:nowrap}
+.jr-slot.closed .jr-sh{background:#fde3e4}
+.jr-closed{padding:8px 12px;font-size:13px;color:#c4121a;font-weight:700}
+.jr-slot.closed .jr-name{color:var(--sub)}
+.jr-row{display:flex;align-items:center;gap:8px;padding:7px 8px 7px 12px;border-top:1px solid var(--line)}
+.jr-row.flat,.jr-sec>.jr-row{padding-left:2px;padding-right:2px}
+.jr-who{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start}
+.jr-who small{font-size:12px;color:var(--sub)}
+.jr-name{font-weight:700;font-size:15px;text-align:left;padding:4px 0;overflow-wrap:anywhere}
+.jr-tag{display:inline-block;font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;margin-left:6px;background:#e8effb;color:#2457a6;vertical-align:1px}
+.jr-mk{color:#2457a6!important;font-weight:700}
+.jr-mkbtn{font-size:12px;font-weight:800;color:#2457a6;padding:2px 0}
+.jr-st{display:flex;flex:none;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.jr-st button{padding:8px 0;width:46px;font-size:13px;font-weight:800;color:var(--sub)}
+.jr-st button+button{border-left:1px solid var(--line)}
+.jr-st button.on.present{background:#1a9e5a;color:#fff}
+.jr-st button.on.absent{background:var(--accent);color:#fff}
+.jr-st button.on.canceled{background:#e8900c;color:#fff}
+.jr-sec{margin-bottom:18px}
+.jr-sec h3{font-size:14px;margin:8px 0 2px}
+.jr-sec h3 span{color:var(--accent)}
+.pill.red{background:var(--accent);color:#fff;border-color:var(--accent);white-space:nowrap}
+.jr-note{background:var(--soft);border-radius:12px;padding:18px 14px;text-align:center;color:#555;margin:10px 0}
+.jr-note .wide{margin-top:12px}
+.empty.small{padding:10px 0;font-size:13px;text-align:left}
+.jr-sum{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0 14px}
+.jr-sum div{background:var(--soft);border-radius:12px;padding:10px 0;text-align:center}
+.jr-sum b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.jr-sum span{font-size:12px;color:var(--sub)}
+.row>.field{flex:1;min-width:0}
+.item:disabled{opacity:.4}
+.jr-hidden{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;padding:0;border:0;pointer-events:none}
+@media (pointer:coarse){.jr-st button{width:48px;min-height:40px}.jr-mkbtn{padding:8px 0}.jr-name{padding:8px 0}}
+@media (max-width:359px){.jr-st button{width:40px;font-size:12px}.jr-sh .pill{padding:6px 8px;font-size:12px}}

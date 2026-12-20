@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.22';
+const VERSION = '1.0.23';
 // 공휴일(센터는 쉬지 않음, 표시만). 해마다 추가
 const HOLIDAYS = { '2026-01-01': '신정', '2026-02-16': '연휴', '2026-02-17': '설날', '2026-02-18': '연휴', '2026-03-01': '삼일절', '2026-03-02': '대체', '2026-05-01': '노동절', '2026-05-05': '어린이', '2026-05-24': '석탄일', '2026-05-25': '대체', '2026-06-03': '선거일', '2026-06-06': '현충일', '2026-07-17': '제헌절', '2026-08-15': '광복절', '2026-08-17': '대체', '2026-09-24': '연휴', '2026-09-25': '추석', '2026-09-26': '연휴', '2026-10-03': '개천절', '2026-10-05': '대체', '2026-10-09': '한글날', '2026-12-25': '성탄절', '2027-01-01': '신정', '2027-02-06': '연휴', '2027-02-07': '설날', '2027-02-08': '연휴', '2027-02-09': '대체', '2027-03-01': '삼일절', '2027-05-01': '노동절', '2027-05-03': '대체', '2027-05-05': '어린이', '2027-05-13': '석탄일', '2027-06-06': '현충일', '2027-07-17': '제헌절', '2027-07-19': '대체', '2027-08-15': '광복절', '2027-08-16': '대체', '2027-09-14': '연휴', '2027-09-15': '추석', '2027-09-16': '연휴', '2027-10-03': '개천절', '2027-10-04': '대체', '2027-10-09': '한글날', '2027-10-11': '대체', '2027-12-25': '성탄절', '2027-12-27': '대체', '2028-01-01': '신정', '2028-01-26': '연휴', '2028-01-27': '설날', '2028-01-28': '연휴', '2028-03-01': '삼일절', '2028-04-12': '선거일', '2028-05-01': '노동절', '2028-05-02': '석탄일', '2028-05-05': '어린이', '2028-06-06': '현충일', '2028-07-17': '제헌절', '2028-08-15': '광복절', '2028-10-02': '연휴', '2028-10-03': '추석', '2028-10-04': '연휴', '2028-10-05': '대체', '2028-10-09': '한글날', '2028-12-25': '성탄절', '2029-01-01': '신정', '2029-02-12': '연휴', '2029-02-13': '설날', '2029-02-14': '연휴', '2029-03-01': '삼일절', '2029-05-01': '노동절', '2029-05-05': '어린이', '2029-05-07': '대체', '2029-05-20': '석탄일', '2029-05-21': '대체', '2029-06-06': '현충일', '2029-07-17': '제헌절', '2029-08-15': '광복절', '2029-09-21': '연휴', '2029-09-22': '추석', '2029-09-23': '연휴', '2029-09-24': '대체', '2029-10-03': '개천절', '2029-10-09': '한글날', '2029-12-25': '성탄절', '2030-01-01': '신정', '2030-02-02': '연휴', '2030-02-03': '설날', '2030-02-04': '연휴', '2030-02-05': '대체', '2030-03-01': '삼일절', '2030-05-01': '노동절', '2030-05-05': '어린이', '2030-05-06': '대체', '2030-05-09': '석탄일', '2030-06-06': '현충일', '2030-07-17': '제헌절', '2030-08-15': '광복절', '2030-09-11': '연휴', '2030-09-12': '추석', '2030-09-13': '연휴', '2030-10-03': '개천절', '2030-10-09': '한글날', '2030-12-25': '성탄절' };
 const SHARED_EMAIL = 'timetree@oncle.local';
@@ -148,12 +148,14 @@ let loadSeq = 0;
 async function load() {
   const seq = ++loadSeq;
   const { start, end } = gridRange();
-  const [ev, lb] = await Promise.all([
+  const [ev, lb, jr] = await Promise.all([
     sb.from('cal_events').select(EVENT_COLS).is('deleted_at', null).lte('start_date', end).gte('end_date', start).order('start_date').limit(1000),
     sb.from('cal_labels').select('color,name'),
+    jrCounts(start, end), // 주니어 출석 숫자 (junior.js)
   ]);
   if (seq !== loadSeq) return;
   state.events = check(ev);
+  state.jr = jr;
   for (const l of lb.data || []) state.labels[l.color] = l.name || DEFAULT_NAMES[l.color];
   render();
 }
@@ -179,16 +181,17 @@ function render() {
     for (let i = 0; i < 7; i++) {
       const day = addDays(ws, i);
       cells.append(h('button', {
-        class: 'cell' + (day.startsWith(state.month) ? '' : ' out') + (day === now ? ' today' : ''),
+        class: 'cell' + (day.startsWith(state.month) ? '' : ' out') + (day === now ? ' today' : '') + (state.jr?.[day] ? ' jr' : ''),
         'aria-label': fmtDay(day), 'data-day': day,
         onclick: (ev) => {
           if (state.pick) return placeOn(day);
+          if (jrHit(ev)) return openJunior(day); // 주니어 숫자를 누르면 바로 그날 출석
           // 일정 줄을 눌렀으면 바로 세부·댓글, 빈 곳이면 그날 목록
           const bar = ev.clientX || ev.clientY ? barAt(ev.clientX, ev.clientY, ev.currentTarget) : null;
           bar ? showEvent(bar.dataset.id) : openDay(day);
         },
       }, h('b', { class: HOLIDAYS[day] || i === 0 ? 'sun' : i === 6 ? 'sat' : '' }, String(toDate(day).getUTCDate())),
-      HOLIDAYS[day] ? h('span', { class: 'hol' }, HOLIDAYS[day]) : ''));
+      HOLIDAYS[day] ? h('span', { class: 'hol' }, HOLIDAYS[day]) : '', jrBadge(day, now)));
     }
     const bars = h('div', { class: 'bars' });
     const row = h('div', { class: 'week' }, cells, bars);
@@ -251,6 +254,7 @@ function openDay(day) {
   const fill = (el) => {
     const list = visible().filter((e) => e.start_date <= day && e.end_date >= day).sort((a, b) => hm(a.start_time).localeCompare(hm(b.start_time)));
     el.replaceChildren(
+      jrDayRow(day), // 그날 주니어 수업 (junior.js)
       ...(list.length ? list.map((e) => eventItem(e, () => (WIDE() ? closeThen(() => openEvent(e.id)) : openEvent(e.id)))) : [h('div', { class: 'empty' }, '일정이 없어요')]),
       h('button', { class: 'primary wide', onclick: () => openForm(null, day) }, '＋ 일정 추가'));
   };
@@ -853,6 +857,10 @@ async function start() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'cal_comments' }, scheduleReload)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'cal_labels' }, scheduleReload)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'cal_sheets' }, scheduleReload)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'cal_jr_marks' }, scheduleReload)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'cal_jr_slots' }, scheduleReload)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'cal_jr_roster' }, scheduleReload)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'cal_jr_kids' }, scheduleReload)
     .subscribe();
   const deep = location.href;
   history.replaceState({ depth: 0 }, '', location.pathname);
@@ -883,7 +891,7 @@ applyView();
 // 운동일지 앱 안에서 위쪽이 잘리면 ☰ 도 안 보이므로, 설정으로 가는 작은 버튼을 따로 둔다
 if (EMBED) document.body.append(h('button', { id: 'viewBtn', 'aria-label': '화면 설정', onclick: openMenu }, '⚙'));
 initDrag();
-$('attBtn').onclick = () => openSheets(store.get('sheetCenter', 'GRABIT'));
+$('attBtn').onclick = () => openJunior(); // 주니어 출석 (사진 출석부는 그 안의 [사진] 탭)
 
 let touch = null;
 // 달 넘기기: 손가락으로 밀거나 마우스로 누른 채 좌우로 끌기
