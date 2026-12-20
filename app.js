@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.25';
+const VERSION = '1.0.27';
 // 공휴일(센터는 쉬지 않음, 표시만). 해마다 추가
 const HOLIDAYS = { '2026-01-01': '신정', '2026-02-16': '연휴', '2026-02-17': '설날', '2026-02-18': '연휴', '2026-03-01': '삼일절', '2026-03-02': '대체', '2026-05-01': '노동절', '2026-05-05': '어린이', '2026-05-24': '석탄일', '2026-05-25': '대체', '2026-06-03': '선거일', '2026-06-06': '현충일', '2026-07-17': '제헌절', '2026-08-15': '광복절', '2026-08-17': '대체', '2026-09-24': '연휴', '2026-09-25': '추석', '2026-09-26': '연휴', '2026-10-03': '개천절', '2026-10-05': '대체', '2026-10-09': '한글날', '2026-12-25': '성탄절', '2027-01-01': '신정', '2027-02-06': '연휴', '2027-02-07': '설날', '2027-02-08': '연휴', '2027-02-09': '대체', '2027-03-01': '삼일절', '2027-05-01': '노동절', '2027-05-03': '대체', '2027-05-05': '어린이', '2027-05-13': '석탄일', '2027-06-06': '현충일', '2027-07-17': '제헌절', '2027-07-19': '대체', '2027-08-15': '광복절', '2027-08-16': '대체', '2027-09-14': '연휴', '2027-09-15': '추석', '2027-09-16': '연휴', '2027-10-03': '개천절', '2027-10-04': '대체', '2027-10-09': '한글날', '2027-10-11': '대체', '2027-12-25': '성탄절', '2027-12-27': '대체', '2028-01-01': '신정', '2028-01-26': '연휴', '2028-01-27': '설날', '2028-01-28': '연휴', '2028-03-01': '삼일절', '2028-04-12': '선거일', '2028-05-01': '노동절', '2028-05-02': '석탄일', '2028-05-05': '어린이', '2028-06-06': '현충일', '2028-07-17': '제헌절', '2028-08-15': '광복절', '2028-10-02': '연휴', '2028-10-03': '추석', '2028-10-04': '연휴', '2028-10-05': '대체', '2028-10-09': '한글날', '2028-12-25': '성탄절', '2029-01-01': '신정', '2029-02-12': '연휴', '2029-02-13': '설날', '2029-02-14': '연휴', '2029-03-01': '삼일절', '2029-05-01': '노동절', '2029-05-05': '어린이', '2029-05-07': '대체', '2029-05-20': '석탄일', '2029-05-21': '대체', '2029-06-06': '현충일', '2029-07-17': '제헌절', '2029-08-15': '광복절', '2029-09-21': '연휴', '2029-09-22': '추석', '2029-09-23': '연휴', '2029-09-24': '대체', '2029-10-03': '개천절', '2029-10-09': '한글날', '2029-12-25': '성탄절', '2030-01-01': '신정', '2030-02-02': '연휴', '2030-02-03': '설날', '2030-02-04': '연휴', '2030-02-05': '대체', '2030-03-01': '삼일절', '2030-05-01': '노동절', '2030-05-05': '어린이', '2030-05-06': '대체', '2030-05-09': '석탄일', '2030-06-06': '현충일', '2030-07-17': '제헌절', '2030-08-15': '광복절', '2030-09-11': '연휴', '2030-09-12': '추석', '2030-09-13': '연휴', '2030-10-03': '개천절', '2030-10-09': '한글날', '2030-12-25': '성탄절' };
 const SHARED_EMAIL = 'timetree@oncle.local';
@@ -136,28 +136,48 @@ window.addEventListener('popstate', () => {
 const closeThen = (fn) => { afterPop = fn; history.back(); };
 
 // ---------- 데이터 ----------
-function gridRange() {
-  const first = state.month + '-01';
+function gridRange(ym = state.month) {
+  const first = ym + '-01';
   const start = addDays(first, -toDate(first).getUTCDay());
-  const lastDay = addDays(addMonths(state.month, 1) + '-01', -1);
+  const lastDay = addDays(addMonths(ym, 1) + '-01', -1);
   const weeks = Math.ceil((diffDays(start, lastDay) + 1) / 7);
   return { start, end: addDays(start, weeks * 7 - 1), weeks };
 }
 const EVENT_COLS = '*, cal_comments(id, deleted_at)';
 let loadSeq = 0;
-async function load() {
-  const seq = ++loadSeq;
-  const { start, end } = gridRange();
+// 달별 데이터를 기억해 두었다가 넘길 때 바로 보여 준다 (그 뒤에 새로 받아 맞춘다). 고치면 비운다
+const monthCache = new Map();
+let cacheGen = 0;
+async function fetchMonth(ym) {
+  const { start, end } = gridRange(ym);
   const [ev, lb, jr] = await Promise.all([
     sb.from('cal_events').select(EVENT_COLS).is('deleted_at', null).lte('start_date', end).gte('end_date', start).order('start_date').limit(1000),
     sb.from('cal_labels').select('color,name'),
     jrCounts(start, end), // 주니어 출석 숫자 (junior.js)
   ]);
-  if (seq !== loadSeq) return;
-  state.events = check(ev);
-  state.jr = jr;
-  for (const l of lb.data || []) state.labels[l.color] = l.name || DEFAULT_NAMES[l.color];
+  return { events: check(ev), jr, labels: lb.data || [] };
+}
+function applyMonth(d) {
+  state.events = d.events;
+  state.jr = d.jr;
+  for (const l of d.labels) state.labels[l.color] = l.name || DEFAULT_NAMES[l.color];
+}
+// 앞뒤 달을 미리 받아 둔다 (조용히, 실패해도 무시)
+function prefetch(ym) {
+  if (monthCache.has(ym)) return;
+  const gen = cacheGen;
+  fetchMonth(ym).then((d) => { if (gen === cacheGen && !monthCache.has(ym)) monthCache.set(ym, d); }).catch(() => {});
+}
+async function load() {
+  const seq = ++loadSeq;
+  const ym = state.month;
+  cacheGen++; monthCache.clear();
+  const d = await fetchMonth(ym);
+  if (seq !== loadSeq || ym !== state.month) return;
+  monthCache.set(ym, d);
+  applyMonth(d);
   render();
+  setTimeout(() => { if (ym === state.month) { prefetch(addMonths(ym, 1)); prefetch(addMonths(ym, -1)); } }, 300);
 }
 const visible = () => state.events.filter((e) => !state.hidden.has(e.color));
 const sortEvents = (a, b) =>
@@ -236,7 +256,19 @@ function renderFilters() {
       onclick: () => { state.hidden.has(c) ? state.hidden.delete(c) : state.hidden.add(c); store.set('hidden', [...state.hidden]); render(); },
     }, h('i', { style: `background:${COLORS[c]}` }), state.labels[c])));
 }
-async function goMonth(ym) { state.month = ym; state.events = []; render(); await load(); }
+async function goMonth(ym) {
+  state.month = ym;
+  const hit = monthCache.get(ym);
+  if (hit) applyMonth(hit); else { state.events = []; state.jr = {}; } // 기억해 둔 달이면 바로, 아니면 빈 달력부터
+  render();
+  const seq = ++loadSeq;
+  try {
+    const d = await fetchMonth(ym);
+    if (seq !== loadSeq || ym !== state.month) return;
+    monthCache.set(ym, d); applyMonth(d); render();
+    setTimeout(() => { if (ym === state.month) { prefetch(addMonths(ym, 1)); prefetch(addMonths(ym, -1)); } }, 300);
+  } catch { /* 토스트는 check 가 이미 띄웠다 */ }
+}
 
 // ---------- 목록 항목 ----------
 function eventItem(e, onclick, dayLabel) {
@@ -320,8 +352,8 @@ async function openEvent(id) {
       urls[c.photo_path] ? h('img', { src: urls[c.photo_path], alt: '첨부 사진', onclick: () => openViewer(urls[c.photo_path]) }) : null)));
   }
 
-  async function draw() {
-    current = await fetchEvent(id);
+  async function draw(seed) {
+    current = seed || await fetchEvent(id);
     if (!current || current.deleted_at) { info.replaceChildren(h('div', { class: 'empty' }, '삭제된 일정이에요')); comments.replaceChildren(); return; }
     const e = current;
     const remind = REMIND.find((r) => r[0] === String(e.remind_min ?? ''));
@@ -347,13 +379,19 @@ async function openEvent(id) {
       h('button', { style: 'color:#e5484d', onclick: async () => {
         if (!current || current.deleted_at || !confirm(`'${current.title}' 일정을 삭제할까요?`)) return;
         check(await sb.from('cal_events').update({ deleted_at: new Date().toISOString(), updated_by: state.name, device }).eq('id', id));
+        state.events = state.events.filter((x) => x.id !== id); render();
         history.back(); load();
       } }, '삭제'),
     ],
   });
   s.eventId = id;
   s.drawComments = drawComments;
-  await draw();
+  // 달력에 이미 있는 일정은 바로 보여 주고, 최신인지는 뒤에서 확인한다 (예전엔 받아올 때까지 빈 창)
+  const local = state.events.find((x) => x.id === id);
+  if (local) {
+    draw(local);
+    fetchEvent(id).then((f) => { if (f && JSON.stringify(f) !== JSON.stringify(local)) draw(f); }).catch(() => {});
+  } else await draw();
 }
 
 // 긴 변 1600px(출석부는 2200px) JPEG 로 줄여서 업로드
@@ -636,13 +674,22 @@ function openForm(ev, day) {
       remind_min: remind.value === '' ? null : Number(remind.value), updated_by: state.name, device,
     };
     save.disabled = true;
+    let saved = null;
     try {
-      check(ev ? await sb.from('cal_events').update(row).eq('id', ev.id) : await sb.from('cal_events').insert({ ...row, author: state.name }));
+      saved = check(ev
+        ? await sb.from('cal_events').update(row).eq('id', ev.id).select(EVENT_COLS).maybeSingle()
+        : await sb.from('cal_events').insert({ ...row, author: state.name }).select(EVENT_COLS).maybeSingle());
     } catch { save.disabled = false; return; }
     store.set('color', color);
-    if (row.start_date.slice(0, 7) !== state.month && !ev) state.month = row.start_date.slice(0, 7);
-    await load();
+    // 저장되면 바로 닫고 화면에 반영한다 (서버에서 다시 받는 건 뒤에서)
+    if (saved) {
+      if (row.start_date.slice(0, 7) !== state.month && !ev) { state.month = row.start_date.slice(0, 7); state.events = []; }
+      const i = state.events.findIndex((x) => x.id === saved.id);
+      if (i >= 0) state.events[i] = saved; else state.events.push(saved);
+      render();
+    } else if (row.start_date.slice(0, 7) !== state.month && !ev) state.month = row.start_date.slice(0, 7);
     history.back();
+    load();
   } }, '저장');
 
   openSheet({
