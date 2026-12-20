@@ -222,6 +222,37 @@ html,body{overscroll-behavior-y:none}
 .jr-who small{font-size:12px;color:var(--sub)}
 .jr-name{font-weight:700;font-size:15px;text-align:left;padding:4px 0;overflow-wrap:anywhere}
 .jr-tag{display:inline-block;font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;margin-left:6px;background:#e8effb;color:#2457a6;vertical-align:1px}
+.jr-tag.hold{background:#ece8f7;color:#5b3fa0}
+.jr-tabs{gap:4px}.jr-tabs button{padding:10px 0;font-size:14px;white-space:nowrap}
+.jr-bal{font-variant-numeric:tabular-nums}
+.jr-who .jr-bal.low{color:#9a5a00;font-weight:700}
+.jr-who .jr-bal.bad{color:#c4121a;font-weight:700}
+.jr-warn{background:#fdecec;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:13px;color:#7c1216}
+.jr-warn>div{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.jr-warn .pill{background:#fff;border-color:#f3c3c5;font-variant-numeric:tabular-nums}
+.jr-big{font-size:17px;font-weight:800;padding:14px;border-radius:12px;margin-bottom:10px;background:#e3f5ea;color:#12603a;font-variant-numeric:tabular-nums}
+.jr-big.low{background:#fdf0dc;color:#8a5000}
+.jr-big.bad{background:#fde3e4;color:#b01018}
+.jr-big div{font-size:13px;margin-top:2px}
+.jr-pass{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;font-size:14px;display:flex;flex-direction:column;gap:5px;font-variant-numeric:tabular-nums}
+.jr-pass.on{border:2px solid var(--ink)}
+.jr-ph{display:flex;align-items:center;gap:8px}
+.jr-ph b{font-size:18px}
+.jr-red{color:#c4121a;font-weight:700}
+.jr-hold{display:flex;align-items:center;gap:6px;color:#5b3fa0;font-weight:600;font-size:13px}
+.jr-uses{display:flex;flex-wrap:wrap;gap:5px;margin-top:3px}
+.jr-uses span{font-size:12px;border-radius:8px;padding:3px 7px;background:#e3f5ea;color:#12603a;font-weight:700}
+.jr-uses span.mk{background:#e8effb;color:#2457a6}
+.jr-uses span.free{background:var(--soft);color:#6b7078;font-weight:500}
+.jr-uses i{font-style:normal;opacity:.75;margin-right:4px}
+.jr-pa{display:flex;flex-wrap:wrap;gap:4px 10px;border-top:1px solid var(--line);padding-top:4px;margin-top:3px}
+.jr-log{margin:4px 0 14px;font-size:13px}
+.jr-log summary{padding:10px 0;font-weight:700;cursor:pointer}
+.jr-log div{padding:6px 0;border-top:1px solid var(--line)}
+.jr-log b{display:block;font-weight:600}
+.jr-log small{color:var(--sub)}
+.sheet-body>.jr-same{margin:0 0 12px;padding:10px}
+.field .seg{margin-bottom:8px}
 .jr-mk{color:#2457a6!important;font-weight:700}
 .jr-mkbtn{font-size:12px;font-weight:800;color:#2457a6;padding:2px 0}
 .jr-st{display:flex;flex:none;border:1px solid var(--line);border-radius:10px;overflow:hidden}
