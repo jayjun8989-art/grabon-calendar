@@ -49,8 +49,8 @@ header #prevBtn,header #nextBtn{font-size:24px;line-height:1}
 #addBtn{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));width:54px;height:54px;border-radius:50%;background:var(--accent);color:#fff;font-size:28px;box-shadow:0 4px 14px rgba(0,0,0,.22)}
 
 .scrim{z-index:3;position:fixed;left:0;right:0;top:var(--vvt,0px);height:var(--vvh,100dvh);background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center}
-.sheet{background:#fff;width:100%;max-width:560px;max-height:calc(var(--vvh,100dvh) * .94);border-radius:18px 18px 0 0;display:flex;flex-direction:column;overflow:hidden}
-.sheet.tall{height:calc(var(--vvh,100dvh) * .94)}
+.sheet{background:#fff;width:100%;max-width:560px;max-height:min(calc(var(--vvh,100dvh) * .94), calc(var(--vvh,100dvh) - env(safe-area-inset-top) - 10px));border-radius:18px 18px 0 0;display:flex;flex-direction:column;overflow:hidden}
+.sheet.tall{height:min(calc(var(--vvh,100dvh) * .94), calc(var(--vvh,100dvh) - env(safe-area-inset-top) - 10px))}
 .sheet-head{display:flex;align-items:center;gap:6px;padding:10px 10px 8px;border-bottom:1px solid var(--line)}
 .sheet-head h2{font-size:16px;flex:1;padding-left:6px}
 .sheet-head button{padding:6px 10px;border-radius:8px;font-size:14px}
@@ -153,9 +153,11 @@ body.side-open #app{margin-right:min(440px,38vw)}
 .ghost{opacity:.9}
 /* 화면 맞춤: 크기는 transform 으로 줄여서 터치 좌표가 어긋나지 않게 한다 */
 :root{--zoom:1;--top:0px}
-html.scaled #app{width:calc(100% / var(--zoom));height:calc(100dvh / var(--zoom));transform:scale(var(--zoom));transform-origin:0 0}
+/* 설정의 '일정 글씨 크기': 화면은 그대로 두고 달력 일정 글씨와 줄 높이만 */
+.bars{grid-auto-rows:var(--bar,21px)}
+.bar{font-size:calc(13px * var(--zoom,1));line-height:var(--bar,21px)}
+.more{font-size:calc(12px * var(--zoom,1));line-height:var(--bar,21px)}
 html.embed #app{height:100%}
-html.embed.scaled #app{height:calc(100% / var(--zoom))}
 .stepper{align-items:center;gap:10px}.stepper .val{min-width:56px;text-align:center}
 #viewBtn{position:fixed;left:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:2;width:30px;height:30px;border-radius:50%;background:rgba(17,17,17,.55);color:#fff;font-size:15px;line-height:30px}
 
