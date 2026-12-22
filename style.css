@@ -255,6 +255,24 @@ html,body{overscroll-behavior-y:none}
 .jr-log small{color:var(--sub)}
 .sheet-body>.jr-same{margin:0 0 12px;padding:10px}
 .field .seg{margin-bottom:8px}
+/* 시간표 한눈에 보기 (요일×시간 표) */
+.jr-wk-wrap{overflow-x:auto;margin:8px -6px 12px}
+.jr-wk{width:100%;min-width:calc(38px + var(--n,6) * 47px + 6px);border-collapse:separate;border-spacing:3px;table-layout:fixed;font-variant-numeric:tabular-nums}
+.jr-wk thead th{font-size:14px;font-weight:800;color:var(--ink);padding:4px 0 2px}
+.jr-wk thead th small{display:block;font-size:11px;font-weight:600;color:var(--sub)}
+.jr-wk thead th.sun{color:#e5484d}.jr-wk thead th.sat{color:#3b7ddd}
+.jr-wk thead th.today{background:var(--ink);color:#fff;border-radius:8px}.jr-wk thead th.today small{color:#fff}
+.jr-wk thead th:first-child{width:38px}
+.jr-wk tbody th{font-size:11px;font-weight:700;color:var(--sub);text-align:right;vertical-align:top;padding:6px 3px 0 0}
+.jr-wk td{vertical-align:top;padding:0;border-top:1px solid var(--line)}
+.jr-wk-c{display:flex;flex-direction:column;align-items:stretch;gap:1px;width:100%;margin-top:3px;padding:4px 4px 5px;border:0;border-radius:8px;background:#fdecec;text-align:left;cursor:pointer;font:inherit;color:var(--ink)}
+.jr-wk-c.one{background:#e8effb}
+.jr-wk-c.empty{background:var(--soft)}
+.jr-wk-c b{font-size:10px;font-weight:800;color:#b01018;white-space:nowrap}
+.jr-wk-c.one b{color:#2457a6}.jr-wk-c.empty b{color:var(--sub)}
+.jr-wk-c span{font-size:12px;line-height:1.3;overflow-wrap:anywhere;letter-spacing:-.3px}
+@media (max-width:360px){.jr-wk{min-width:calc(30px + var(--n,6) * 43px + 6px)}.jr-wk thead th:first-child{width:30px}.jr-wk-c{padding:3px 2px 4px}.jr-wk tbody th{padding-right:1px}}
+@media (min-width:700px){.jr-wk-c span{font-size:13px}.jr-wk tbody th{font-size:12px}}
 .jr-mk{color:#2457a6!important;font-weight:700}
 .jr-mkbtn{font-size:12px;font-weight:800;color:#2457a6;padding:2px 0}
 .jr-st{display:flex;flex:none;border:1px solid var(--line);border-radius:10px;overflow:hidden}

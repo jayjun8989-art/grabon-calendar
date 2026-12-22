@@ -301,18 +301,42 @@ async function jrMakeupView(redraw) {
     sec('최근 30일 결석 (연락 없음 — 필요하면 보강)', absent, '없어요'));
 }
 
-// ----- 시간표 탭 -----
+// ----- 시간표 탭: [한눈에] 요일×시간 표 / [요일별] 목록 -----
+let jrTableMode = null; // junior.js 는 app.js 보다 먼저 읽히므로 store 는 화면을 열 때 읽는다
 async function jrTableView() {
   const w = await jrCall('cal_jr_week');
+  jrTableMode = jrTableMode || store.get('jrTable', 'grid');
   const kidsAll = new Set(w.slots.flatMap((s) => s.kids.map((k) => k.kid)));
-  const groups = JR_DOWS.map((d) => [d, w.slots.filter((s) => Number(s.dow) === d)]).filter(([, l]) => l.length);
+  const body = h('div');
+  const draw = () => body.replaceChildren(jrTableMode === 'grid' ? jrWeekGrid(w.slots, jrSlotEdit, w.ref === w.today ? new Date(w.today + 'T12:00').getDay() : -1) : jrWeekList(w.slots));
+  const seg = jrSeg([['grid', '한눈에 보기'], ['list', '요일별 목록']], jrTableMode, (v) => { jrTableMode = v; store.set('jrTable', v); draw(); });
+  draw();
   return h('div', {},
-    h('div', { class: 'meta' }, `${fmtDay(w.ref)} 기준 · 수업 ${w.slots.length}개 · 아이 ${kidsAll.size}명\n고치면 ${w.ref === w.today ? '오늘' : fmtDay(w.ref)}부터 적용되고, 지난 출석 기록은 그대로 남아요.`),
-    ...groups.map(([d, list]) => h('div', { class: 'jr-sec' }, h('h3', {}, DOW[d] + '요일'),
-      list.map((s) => h('button', { class: 'item', onclick: () => jrSlotEdit(s) }, h('time', {}, s.time),
-        h('div', {}, h('strong', {}, [s.kind === '1:1' ? '1:1' : s.kids.length + '명', s.coaches > 1 ? '코치 ' + s.coaches : '', s.memo].filter(Boolean).join(' · ')),
-          h('small', {}, s.kids.map((k) => k.name).join(', ') || '아이 없음')))))),
+    seg,
+    h('div', { class: 'meta' }, `${fmtDay(w.ref)} 기준 · 수업 ${w.slots.length}개 · 아이 ${kidsAll.size}명 · 수업을 누르면 고칠 수 있어요\n고치면 ${w.ref === w.today ? '오늘' : fmtDay(w.ref)}부터 적용되고, 지난 출석 기록은 그대로 남아요.`),
+    body,
     h('button', { class: 'primary wide', onclick: () => jrSlotEdit(null) }, '＋ 수업 추가'));
+}
+/** 일주일 표: 가로 요일, 세로 시각, 칸마다 아이 이름 */
+function jrWeekGrid(slots, onPick, todayDow) {
+  const days = JR_DOWS.filter((d) => slots.some((s) => Number(s.dow) === d));
+  const times = [...new Set(slots.map((s) => s.time))].sort();
+  if (!days.length) return h('div', { class: 'empty' }, '아직 수업이 없어요');
+  const kidsOn = (d) => new Set(slots.filter((s) => Number(s.dow) === d).flatMap((s) => s.kids.map((k) => k.kid))).size;
+  return h('div', { class: 'jr-wk-wrap' }, h('table', { class: 'jr-wk', style: '--n:' + days.length },
+    h('thead', {}, h('tr', {}, h('th', {}, ''), days.map((d) => h('th', { class: (d === 0 ? 'sun' : d === 6 ? 'sat' : '') + (d === todayDow ? ' today' : '') }, DOW[d], h('small', {}, d === todayDow ? '오늘' : kidsOn(d) + '명'))))),
+    h('tbody', {}, times.map((t) => h('tr', {}, h('th', {}, t),
+      days.map((d) => h('td', {}, slots.filter((s) => Number(s.dow) === d && s.time === t).map((s) =>
+        h('button', { class: 'jr-wk-c' + (s.kind === '1:1' ? ' one' : '') + (s.kids.length ? '' : ' empty'), onclick: () => onPick(s) },
+          h('b', {}, [s.kind === '1:1' ? '1:1' : s.kids.length + '명', s.coaches > 1 ? '코치' + s.coaches : ''].filter(Boolean).join(' ')),
+          s.kids.map((k) => h('span', {}, k.name)))))))))));
+}
+function jrWeekList(slots) {
+  const groups = JR_DOWS.map((d) => [d, slots.filter((s) => Number(s.dow) === d)]).filter(([, l]) => l.length);
+  return h('div', {}, groups.map(([d, list]) => h('div', { class: 'jr-sec' }, h('h3', {}, DOW[d] + '요일'),
+    list.map((s) => h('button', { class: 'item', onclick: () => jrSlotEdit(s) }, h('time', {}, s.time),
+      h('div', {}, h('strong', {}, [s.kind === '1:1' ? '1:1' : s.kids.length + '명', s.coaches > 1 ? '코치 ' + s.coaches : '', s.memo].filter(Boolean).join(' · ')),
+        h('small', {}, s.kids.map((k) => k.name).join(', ') || '아이 없음')))))));
 }
 
 function jrSlotEdit(slot) {
