@@ -279,3 +279,16 @@ html,body{overscroll-behavior-y:none}
 .jr-hidden{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;padding:0;border:0;pointer-events:none}
 @media (pointer:coarse){.jr-st button{width:48px;min-height:40px}.jr-mkbtn{padding:8px 0}.jr-name{padding:8px 0}}
 @media (max-width:359px){.jr-st button{width:40px;font-size:12px}.jr-sh .pill{padding:6px 8px;font-size:12px}}
+/* 주니어 이름 검색 · 요약 카드 (junior.js) */
+.jr-search{width:100%;margin:2px 0 10px}
+.jr-card{border:1px solid var(--line);border-radius:14px;padding:6px 12px 12px;margin-bottom:12px;font-variant-numeric:tabular-nums}
+.jr-card h3{font-size:13px;color:var(--sub);margin:8px 0 4px}
+.jr-line{font-size:14px;margin-bottom:6px}
+.jr-stats{display:flex;gap:6px;margin:2px 0 4px}
+.jr-stats>div{flex:1;min-width:0;background:var(--soft);border-radius:10px;padding:7px 0;text-align:center}
+.jr-stats b{display:block;font-size:18px}
+.jr-stats small{font-size:11px;color:var(--sub)}
+.jr-stats .red{background:#fde3e4;color:#b01018}.jr-stats .red small{color:#b01018}
+.jr-stats .blue{background:#e8effb;color:#2457a6}.jr-stats .blue small{color:#2457a6}
+.jr-stats .wait{background:#fdf0dc;color:#8a5000}.jr-stats .wait small{color:#8a5000}
+

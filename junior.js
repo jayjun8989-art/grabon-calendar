@@ -27,7 +27,7 @@ async function jrCall(fn, args) {
   return res.data;
 }
 /** 남은 횟수 한 줄: {text, tone: ok|low|bad, renew: 재등록 필요, check: 확인 필요} */
-function jrBal(b) {
+function jrBal(b, long) {
   if (!b) return { text: '', tone: 'ok' };
   let text, tone = 'ok', renew = false;
   if (b.state === 'none') { text = '등록 없음'; tone = 'bad'; renew = true; }
@@ -36,7 +36,7 @@ function jrBal(b) {
   else if (b.state === 'expired') { text = `${jrMd(b.end)} 기간 끝남 · ${b.left}회 남음`; tone = 'bad'; renew = true; }
   else if (b.state === 'upcoming') text = `${jrMd(b.start)}부터 ${b.left}회`;
   else {
-    text = `남은 ${b.left}회 / ${b.total}회 · ${jrMd(b.end)}까지`;
+    text = `남은 ${b.left}회 / ${b.total}회 · ${jrMd(b.end)}까지` + (long && b.days >= 0 ? ` (${b.days === 0 ? '오늘 마감' : b.days + '일 남음'})` : '');
     if (!b.more && (b.left <= 1 || b.days <= 7)) { tone = 'low'; renew = true; }
   }
   if (b.more) text += ` · 다음 등록 ${b.more}회`;
@@ -44,7 +44,24 @@ function jrBal(b) {
   if (b.unpaid) { text += ' · 미결제'; tone = 'bad'; }
   return { text, tone, renew, check: !!(b.loose || b.unpaid) };
 }
-const jrBalEl = (b) => { const x = jrBal(b); return x.text ? h('small', { class: 'jr-bal ' + x.tone }, x.text) : ''; };
+const jrBalEl = (b, long) => { const x = jrBal(b, long); return x.text ? h('small', { class: 'jr-bal ' + x.tone }, x.text) : ''; };
+/** 출석 기록을 기간으로 세기: 출석(보강으로 온 것 포함) · 결석 · 취소 · 보강으로 온 횟수 · 잡아 둔 보강 */
+function jrTally(marks, from, to) {
+  const t = { present: 0, absent: 0, canceled: 0, makeup: 0, pending: 0 };
+  for (const m of marks) {
+    if ((from && m.day < from) || (to && m.day > to)) continue;
+    if (m.status === 'present') { t.present++; if (m.makeup) t.makeup++; }
+    else if (m.status === 'absent') t.absent++;
+    else if (m.status === 'canceled') t.canceled++;
+    else if (m.makeup) t.pending++;
+  }
+  return t;
+}
+const jrStats = (t) => h('div', { class: 'jr-stats' },
+  [['출석', t.present, ''], ['결석', t.absent, t.absent ? 'red' : ''], ['취소', t.canceled, ''], ['보강', t.makeup, 'blue']].map(([l, n, c]) => h('div', { class: c }, h('b', {}, String(n)), h('small', {}, l))),
+  t.pending ? h('div', { class: 'wait' }, h('b', {}, String(t.pending)), h('small', {}, '보강 예정')) : '');
+/** 마감까지 남은 날 */
+const jrLeftDays = (today, end) => { const n = diffDays(today, end); return n > 0 ? `${n}일 남음` : n === 0 ? '오늘 마감' : `${-n}일 지남`; };
 /** 하나 고르기 단추 줄 */
 function jrSeg(options, value, onpick) {
   const el = h('div', { class: 'seg' });
@@ -103,7 +120,7 @@ function openJunior(day0) {
   let tab = 'day', day = day0 || today(), seq = 0;
   const tabs = h('div', { class: 'seg jr-tabs' });
   const box = h('div');
-  const TABS = [['day', '출석'], ['makeup', '보강'], ['pass', '등록'], ['table', '시간표'], ['photo', '사진']];
+  const TABS = [['day', '출석'], ['makeup', '보강'], ['pass', '등록·조회'], ['table', '시간표'], ['photo', '사진']];
   function drawTabs() {
     tabs.replaceChildren(...TABS.map(([k, label]) => h('button', {
       class: k === tab ? 'on' : '',
@@ -391,16 +408,34 @@ function jrKidPick(title, onPick) {
 // ----- 등록 탭: 누가 확인·재등록이 필요한지 -----
 async function jrPassView() {
   const list = (await jrCall('cal_jr_balances')).map((b) => ({ ...b, x: jrBal(b) }));
+  // 이름을 치면 그 아이만: 남은 횟수·마감일 한 줄 + 누르면 등록 이력·결석·보강까지
+  const q = h('input', { type: 'search', placeholder: '이름 검색 (예: 김민)', class: 'jr-search', autocomplete: 'off', enterkeyhint: 'search' });
+  const found = h('div');
+  const all = h('div');
   const row = (b, btn) => h('div', { class: 'jr-row' },
     h('div', { class: 'jr-who' }, h('button', { class: 'jr-name', onclick: () => jrKidSheet(b.kid) }, b.name, b.hold ? h('span', { class: 'jr-tag hold' }, `연기 중 ~${jrMd(b.hold)}`) : ''), jrBalEl(b)), btn);
   const sec = (title, rows) => (rows.length ? h('div', { class: 'jr-sec' }, h('h3', {}, title, h('span', {}, ' ' + rows.length)), rows) : '');
   const check = list.filter((b) => b.x.check), renew = list.filter((b) => !b.x.check && b.x.renew), ok = list.filter((b) => !b.x.check && !b.x.renew);
   const open = (b, cls, label) => h('button', { class: 'pill ' + cls, onclick: () => jrKidSheet(b.kid) }, label);
-  return h('div', {},
+  all.append(
     h('div', { class: 'meta' }, '출석 1번 = 1회. 결석·취소·휴강은 차감하지 않아요.'),
     sec('확인 필요 (미결제 · 등록 밖 출석)', check.map((b) => row(b, open(b, 'red', '확인')))),
     sec('등록·재등록 필요', renew.map((b) => row(b, h('button', { class: 'pill red', onclick: () => jrPassForm(b.kid) }, '등록')))),
     sec('이용 중', ok.map((b) => row(b, open(b, '', '보기')))));
+  const norm = (v) => v.normalize('NFC').replace(/\s+/g, '').toLowerCase();
+  q.oninput = () => {
+    const term = norm(q.value);
+    all.hidden = !!term;
+    if (!term) { found.replaceChildren(); return; }
+    const hit = list.filter((b) => norm(b.name).includes(term));
+    found.replaceChildren(...(hit.length
+      ? [h('div', { class: 'meta' }, `${hit.length}명 · 이름을 누르면 등록 이력·출석·결석·보강이 나와요`),
+        ...hit.map((b) => h('div', { class: 'jr-row flat' },
+          h('div', { class: 'jr-who' }, h('button', { class: 'jr-name', onclick: () => jrKidSheet(b.kid) }, b.name, b.hold ? h('span', { class: 'jr-tag hold' }, `연기 중 ~${jrMd(b.hold)}`) : ''), jrBalEl(b, true)),
+          open(b, '', '보기')))]
+      : [h('div', { class: 'empty' }, `'${q.value.trim()}' 이름의 주니어가 없어요`)]));
+  };
+  return h('div', {}, q, found, all);
 }
 
 // ----- 아이 한 명: 남은 횟수 · 등록(결제)·연기 · 출석 기록 · 바뀐 내역 -----
@@ -414,16 +449,18 @@ function jrKidSheet(kid) {
     const L = k.ledger, b = jrBal(L.sum);
     const why = { none: '등록 없음', full: '횟수 넘음', period: '기간 밖' };
     const canHold = L.passes.some((p) => p.state !== 'closed');
+    const recent = k.marks.filter((m) => m.day > addDays(k.today, -366));
     body.replaceChildren(
-      h('div', { class: 'jr-big ' + b.tone }, b.text, L.sum.hold ? h('div', {}, `연기 중 ~${jrMd(L.sum.hold)}`) : ''),
+      h('div', { class: 'jr-big ' + jrBal(L.sum, true).tone }, jrBal(L.sum, true).text, L.sum.hold ? h('div', {}, `연기 중 ~${jrMd(L.sum.hold)}`) : ''),
+      jrSummary(k, L),
       L.loose.length ? h('div', { class: 'jr-warn' }, h('b', {}, '어느 등록에도 안 들어간 출석'),
         h('div', {}, L.loose.map((x) => `${jrMd(x.day)} ${x.time} (${why[x.why]})`).join(', ')),
         h('div', {}, '새로 등록하거나, 등록의 기간·횟수를 고치면 자동으로 들어가요.')) : '',
       h('div', { class: 'meta' }, '수업: ' + (k.slots.map((x) => `${DOW[Number(x.dow)]} ${x.time}`).join(', ') || '없음') + (k.memo ? '\n메모: ' + k.memo : '')),
       h('div', { class: 'acts' }, h('button', { onclick: () => jrPassForm(kid) }, '＋ 등록·결제'), canHold ? h('button', { onclick: () => jrHoldForm(kid) }, '연기') : ''),
       ...[...L.passes].reverse().map((p) => jrPassCard(k, p, draw)),
-      h('div', { class: 'jr-sec' }, h('h3', {}, '출석 기록 (1년)'),
-        k.marks.length ? k.marks.map((m) => h('div', { class: 'jr-row flat' },
+      h('div', { class: 'jr-sec' }, h('h3', {}, '출석 기록 (최근 1년)'),
+        recent.length ? recent.map((m) => h('div', { class: 'jr-row flat' },
           h('div', { class: 'jr-who' }, h('b', {}, `${jrMd(m.day)} (${jrDow(m.day)}) ${m.time || ''}`),
             h('small', {}, [m.makeup ? '보강' : m.extra ? '이날만' : '', m.note && m.note !== '보강' ? m.note : '', m.by ? '체크: ' + m.by : ''].filter(Boolean).join(' · '))),
           m.status === 'present' ? h('small', {}, '−1회') : '',
@@ -444,6 +481,25 @@ function jrKidSheet(kid) {
   const s = openSheet({ title: '주니어', tall: true, body: [body], refresh: draw });
   draw();
 }
+/** 아이 화면 맨 위: 지금 등록(마감·남은 날) + 지금까지의 등록 이력 · 출석/결석/취소/보강 합계 */
+function jrSummary(k, L) {
+  const ps = L.passes;
+  const live = ps.filter((p) => p.state !== 'closed');
+  const cur = live.find((p) => p.state === 'active') || live.find((p) => p.state === 'upcoming') || live[live.length - 1];
+  const paid = ps.reduce((a, p) => a + (p.paid_on ? Number(p.amount || 0) - Number(p.refund || 0) : 0), 0);
+  const total = ps.filter((p) => p.state !== 'closed').reduce((a, p) => a + p.total, 0);
+  const first = ps.length ? ps.map((p) => p.start).sort()[0] : null;
+  return h('div', { class: 'jr-card' },
+    h('h3', {}, '지금 등록'),
+    cur
+      ? [h('div', { class: 'jr-line' }, h('b', {}, `${cur.total}회`), ` · ${jrRange(cur.start, cur.end)}`),
+        h('div', { class: 'jr-line' }, `등록 마감 `, h('b', {}, jrMd(cur.end)), ` (${jrLeftDays(k.today, cur.end)}) · 남은 `, h('b', {}, `${cur.left}회`)),
+        jrStats(jrTally(k.marks, cur.start, cur.end))]
+      : h('div', { class: 'empty small' }, '진행 중인 등록이 없어요'),
+    h('h3', {}, '전체 이력'),
+    h('div', { class: 'jr-line' }, ps.length ? `등록 ${ps.length}번 · 합계 ${total}회 · 결제 ${jrWon(paid)}` + (first ? ` · 처음 ${jrYmd(first)}` : '') : '등록 이력 없음'),
+    jrStats(jrTally(k.marks)));
+}
 const jrYmd = (d) => d.slice(2).replaceAll('-', '.');
 const jrRange = (a, b) => `${jrYmd(a)} ~ ${jrYmd(b)}`;
 function jrPassCard(k, p, redraw) {
@@ -451,7 +507,9 @@ function jrPassCard(k, p, redraw) {
   const closed = p.state === 'closed';
   return h('div', { class: 'jr-pass' + (p.state === 'active' ? ' on' : '') },
     h('div', { class: 'jr-ph' }, h('b', {}, `${p.total}회`), h('span', {}, closed ? `${p.used}회 쓰고 종료` : `${p.used}회 씀 · ${p.left}회 남음`), h('span', { class: 'grow' }), h('em', { class: 'st' }, ST[p.state])),
-    h('div', {}, '기간 ' + jrRange(p.start, p.end) + (p.end !== p.end0 ? ` (원래 ${jrMd(p.end0)}, 연기 +${diffDays(p.end0, p.end)}일)` : '')),
+    h('div', {}, '기간 ' + jrRange(p.start, p.end) + (p.end !== p.end0 ? ` (원래 ${jrMd(p.end0)}, 연기 +${diffDays(p.end0, p.end)}일)` : '')
+      + (p.state === 'active' || p.state === 'upcoming' ? ` · 마감 ${jrMd(p.end)} (${jrLeftDays(k.today, p.end)})` : '')),
+    closed ? '' : jrStats(jrTally(k.marks, p.start, p.end)),
     h('div', p.paid_on || closed ? {} : { class: 'jr-red' }, jrWon(p.amount) + (p.paid_on ? ` · ${JR_PAY[p.method]} · ${jrYmd(p.paid_on)} 결제` : ' · 미결제') + (p.memo ? ' · ' + p.memo : '')),
     closed ? h('div', { class: 'jr-red' }, `${jrYmd(p.closed_on)} 종료 · 환불 ${jrWon(p.refund)}` + (p.close_reason ? ' · ' + p.close_reason : '')) : '',
     p.holds.map((x) => h('div', { class: 'jr-hold' }, `연기 ${jrMd(x.from)}~${jrMd(x.to)} (${x.days}일)` + (x.reason ? ' · ' + x.reason : ''),
