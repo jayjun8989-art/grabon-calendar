@@ -328,7 +328,7 @@ function jrWeekGrid(slots, onPick, todayDow) {
     h('tbody', {}, times.map((t) => h('tr', {}, h('th', {}, t),
       days.map((d) => h('td', {}, slots.filter((s) => Number(s.dow) === d && s.time === t).map((s) =>
         h('button', { class: 'jr-wk-c' + (s.kind === '1:1' ? ' one' : '') + (s.kids.length ? '' : ' empty'), onclick: () => onPick(s) },
-          h('b', {}, [s.kind === '1:1' ? '1:1' : s.kids.length + '명', s.coaches > 1 ? '코치' + s.coaches : ''].filter(Boolean).join(' ')),
+          h('b', {}, s.kind === '1:1' ? '1:1' : s.kids.length + '명'), s.coaches > 1 ? h('i', {}, '코치 ' + s.coaches) : '',
           s.kids.map((k) => h('span', {}, k.name)))))))))));
 }
 function jrWeekList(slots) {
