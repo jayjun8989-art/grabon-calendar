@@ -348,13 +348,36 @@ async function jrMakeupView(redraw) {
 // ----- 시간표 탭: [한눈에] 요일×시간 표 / [요일별] 목록 -----
 let jrTableMode = null; // junior.js 는 app.js 보다 먼저 읽히므로 store 는 화면을 열 때 읽는다
 async function jrTableView() {
-  const [w, grades] = await Promise.all([jrCall('cal_jr_week'), jrGradeLoad()]);
+  let [w, grades, bals] = await Promise.all([jrCall('cal_jr_week'), jrGradeLoad(), jrCall('cal_jr_balances').catch(() => [])]);
   jrTableMode = jrTableMode || store.get('jrTable', 'grid');
   const noGrade = grades.filter((x) => x.active !== false && x.grade == null).length;
   let band = 'all';
   const kidsAll = new Set(w.slots.flatMap((s) => s.kids.map((k) => k.kid)));
   const body = h('div');
-  const draw = () => body.replaceChildren(jrTableMode === 'grid' ? jrWeekGrid(w.slots, jrSlotEdit, w.ref === w.today ? new Date(w.today + 'T12:00').getDay() : -1, band) : jrWeekList(w.slots, band));
+  const draw = () => body.replaceChildren(jrTableMode === 'grid' ? jrWeekGrid(w.slots, jrSlotEdit, w.ref === w.today ? new Date(w.today + 'T12:00').getDay() : -1, band, onMove) : jrWeekList(w.slots, band));
+  const reload = async () => {
+    try { [w, bals] = await Promise.all([jrCall('cal_jr_week'), jrCall('cal_jr_balances').catch(() => bals)]); } catch { return; }
+    draw();
+  };
+  // 이름을 끌어 다른 수업에 놓으면: 확인 → 옮기기. 등록·남은 횟수·결제·지난 출석은 아이에게 붙어 있어 그대로 따라간다
+  function onMove({ roster, kid, name, from, to }) {
+    const a = w.slots.find((s) => s.id === from), b = w.slots.find((s) => s.id === to);
+    if (!a || !b) return;
+    if (b.kids.some((k) => k.kid === kid)) { toast(`${name}은(는) 이미 그 수업에 있어요`); return; }
+    const cap = b.kind === '1:1' ? 1 : 5 * (Number(b.coaches) || 1), n = b.kids.length + 1;
+    const bal = bals.find((x) => x.kid === kid), bt = bal ? jrBal(bal) : null;
+    ask(`${name} 옮기기`, [
+      h('b', { class: 'jr-mv-to' }, `${DOW[Number(a.dow)]} ${a.time}  →  ${DOW[Number(b.dow)]} ${b.time}`),
+      h('div', {}, `${w.ref === w.today ? '오늘' : fmtDay(w.ref)}부터 바뀌고, 지난 출석은 그대로 남아요.`),
+      h('div', { class: 'jr-mv-bal' }, '등록·남은 횟수·결제는 그대로 따라가요', bt?.text ? h('small', { class: 'jr-bal ' + bt.tone }, bt.text) : ''),
+      n > cap ? h('div', { class: 'jr-mv-warn' }, `옮기면 ${n}명 — 정원 ${cap}명을 넘어요`) : '',
+    ], [['옮기기', async () => {
+      let r;
+      try { r = await jrCall('cal_jr_roster_move', { p_id: roster, p_slot: to, p_by: state.name }); } catch { reload(); return; }
+      toast(`${name} → ${DOW[Number(b.dow)]} ${b.time} (${r.from === w.today ? '오늘' : jrMd(r.from)}부터)`);
+      reload();
+    }]]);
+  }
   const bands = h('div', { class: 'jr-bands' });
   const drawBands = () => bands.replaceChildren(...JR_BANDS.map(([k, label]) => h('button', { type: 'button', class: k === band ? 'on' : '', onclick: () => { band = k; drawBands(); draw(); } }, label)),
     h('button', { type: 'button', class: 'edit', onclick: jrGradeSheet }, noGrade ? `학년 적기 (${noGrade}명)` : '학년 고치기'));
@@ -364,12 +387,12 @@ async function jrTableView() {
   return h('div', {},
     seg,
     bands,
-    h('div', { class: 'meta' }, `${fmtDay(w.ref)} 기준 · 수업 ${w.slots.length}개 · 아이 ${kidsAll.size}명 · 수업을 누르면 고칠 수 있어요\n고치면 ${w.ref === w.today ? '오늘' : fmtDay(w.ref)}부터 적용되고, 지난 출석 기록은 그대로 남아요.`),
+    h('div', { class: 'meta' }, `${fmtDay(w.ref)} 기준 · 수업 ${w.slots.length}개 · 아이 ${kidsAll.size}명 · 수업을 누르면 고치고, 이름을 꾹 눌러 끌면 다른 수업으로 옮겨요\n고치면 ${w.ref === w.today ? '오늘' : fmtDay(w.ref)}부터 적용되고, 지난 출석 기록은 그대로 남아요.`),
     body,
     h('button', { class: 'primary wide', onclick: () => jrSlotEdit(null) }, '＋ 수업 추가'));
 }
 /** 일주일 표: 가로 요일, 세로 시각, 칸마다 아이 이름 */
-function jrWeekGrid(slots, onPick, todayDow, band = 'all') {
+function jrWeekGrid(slots, onPick, todayDow, band = 'all', onMove) {
   const days = JR_DOWS.filter((d) => slots.some((s) => Number(s.dow) === d));
   const times = [...new Set(slots.map((s) => s.time))].sort();
   if (!days.length) return h('div', { class: 'empty' }, '아직 수업이 없어요');
@@ -382,14 +405,92 @@ function jrWeekGrid(slots, onPick, todayDow, band = 'all') {
     return h('i', { class: 'jr-rg' + (hi - lo >= 3 ? ' wide' : '') }, lo === hi ? jrGradeName(lo) : `${jrGradeName(lo)}~${jrGradeName(hi)}`);
   };
   const off = (s) => band !== 'all' && !s.kids.some((k) => jrInBand(jrGradeMap.get(k.kid), band));
-  return h('div', { class: 'jr-wk-wrap' }, h('table', { class: 'jr-wk', style: '--n:' + days.length },
+  const nameBtn = (k, cls) => { const b = jrNameBtn(k, cls); if (onMove) Object.assign(b.dataset, { roster: k.roster, kid: k.kid, name: k.name }); return b; };
+  const wrap = h('div', { class: 'jr-wk-wrap' }, h('table', { class: 'jr-wk', style: '--n:' + days.length },
     h('thead', {}, h('tr', {}, h('th', {}, ''), days.map((d) => h('th', { class: (d === 0 ? 'sun' : d === 6 ? 'sat' : '') + (d === todayDow ? ' today' : '') }, DOW[d], h('small', {}, d === todayDow ? '오늘' : kidsOn(d) + '명'))))),
     h('tbody', {}, times.map((t) => h('tr', {}, h('th', {}, t),
       days.map((d) => h('td', {}, slots.filter((s) => Number(s.dow) === d && s.time === t).map((s) =>
-        h('div', { class: 'jr-wk-c' + (s.kind === '1:1' ? ' one' : '') + (s.kids.length ? '' : ' empty') + (off(s) ? ' off' : ''), onclick: () => onPick(s) },
+        h('div', { class: 'jr-wk-c' + (s.kind === '1:1' ? ' one' : '') + (s.kids.length ? '' : ' empty') + (off(s) ? ' off' : ''), 'data-slot': s.id, onclick: () => onPick(s) },
           h('button', { type: 'button', class: 'jr-wk-h', 'aria-label': `${DOW[d]} ${t} 수업 고치기` },
             h('b', {}, s.kind === '1:1' ? '1:1' : s.kids.length + '명'), s.coaches > 1 ? h('i', {}, '코치 ' + s.coaches) : '', range(s.kids)),
-          [...s.kids].sort(jrByGrade).map((k) => jrNameBtn(k, 'jr-wk-n' + (jrInBand(jrGradeMap.get(k.kid), band) ? '' : ' off'))))))))))));
+          [...s.kids].sort(jrByGrade).map((k) => nameBtn(k, 'jr-wk-n' + (jrInBand(jrGradeMap.get(k.kid), band) ? '' : ' off'))))))))))));
+  if (onMove) jrGridDrag(wrap, onMove);
+  return wrap;
+}
+/** 표에서 이름 끌어 옮기기. 손가락은 0.45초 꾹 눌러야 잡히고(바로 밀면 스크롤, 살짝 누르면 상세), 마우스는 끌면 잡힌다 */
+function jrGridDrag(wrap, onDrop) {
+  let d = null, swallow = false, raf = 0;
+  const cellAt = (x, y) => document.elementFromPoint(x, y)?.closest?.('.jr-wk-c[data-slot]') || null;
+  const move = (x, y) => {
+    d.x = x; d.y = y;
+    d.ghost.style.left = x + 'px'; d.ghost.style.top = y + 'px';
+    const c = cellAt(x, y), over = c && c !== d.from ? c : null;
+    if (over !== d.over) { d.over?.classList.remove('drop'); d.over = over; over?.classList.add('drop'); }
+  };
+  const tick = () => { // 창 위·아래 끝으로 끌면 저절로 스크롤
+    if (!d?.on) return;
+    if (!wrap.isConnected) { stop(); return; }
+    const sc = wrap.closest('.sheet-body');
+    if (sc) {
+      const r = sc.getBoundingClientRect(), edge = 56;
+      const v = d.y < r.top + edge ? -Math.ceil((r.top + edge - d.y) / 5) : d.y > r.bottom - edge ? Math.ceil((d.y - r.bottom + edge) / 5) : 0;
+      if (v) { sc.scrollTop += v; move(d.x, d.y); }
+    }
+    raf = requestAnimationFrame(tick);
+  };
+  const lift = () => {
+    if (!d || d.on) return;
+    d.on = true;
+    navigator.vibrate?.(25);
+    d.el.classList.add('lifted'); d.from.classList.add('jr-from'); wrap.classList.add('jr-dnd');
+    d.ghost = h('div', { class: 'ghost jr-ghost' }, d.name);
+    document.body.append(d.ghost);
+    move(d.x, d.y);
+    raf = requestAnimationFrame(tick);
+  };
+  const onMouseMove = (ev) => drag(ev.clientX, ev.clientY);
+  const onMouseUp = () => end();
+  function stop() {
+    if (!d) return;
+    clearTimeout(d.timer); cancelAnimationFrame(raf);
+    d.ghost?.remove();
+    d.el.classList.remove('lifted'); d.from.classList.remove('jr-from'); d.over?.classList.remove('drop'); wrap.classList.remove('jr-dnd');
+    window.removeEventListener('mousemove', onMouseMove); window.removeEventListener('mouseup', onMouseUp);
+    d = null;
+  }
+  function start(target, x, y, touch) {
+    const el = target.closest?.('.jr-wk-n[data-roster]');
+    if (!el || d) return;
+    d = { el, from: el.closest('.jr-wk-c'), roster: Number(el.dataset.roster), kid: Number(el.dataset.kid), name: el.dataset.name, x, y, x0: x, y0: y, touch, on: false, over: null };
+    if (touch) d.timer = setTimeout(lift, 450);
+    else { window.addEventListener('mousemove', onMouseMove); window.addEventListener('mouseup', onMouseUp); }
+  }
+  function drag(x, y) {
+    if (!d) return false;
+    if (!d.on) {
+      const far = Math.hypot(x - d.x0, y - d.y0);
+      if (d.touch) { if (far > 10) stop(); return false; }
+      if (far < 6) return false;
+      lift();
+    }
+    move(x, y);
+    return true;
+  }
+  function end() {
+    if (!d) return;
+    const { on, over, roster, kid, name, from } = d;
+    stop();
+    if (!on) return;
+    swallow = true; setTimeout(() => (swallow = false), 400);
+    if (over) onDrop({ roster, kid, name, from: Number(from.dataset.slot), to: Number(over.dataset.slot) });
+  }
+  wrap.addEventListener('touchstart', (ev) => { if (ev.touches.length === 1) start(ev.target, ev.touches[0].clientX, ev.touches[0].clientY, true); else stop(); }, { passive: true });
+  wrap.addEventListener('touchmove', (ev) => { if (d && drag(ev.touches[0].clientX, ev.touches[0].clientY) && ev.cancelable) ev.preventDefault(); }, { passive: false });
+  wrap.addEventListener('touchend', (ev) => { if (d?.on && ev.cancelable) ev.preventDefault(); end(); });
+  wrap.addEventListener('touchcancel', () => stop());
+  wrap.addEventListener('mousedown', (ev) => { if (ev.button === 0 && !d) start(ev.target, ev.clientX, ev.clientY, false); });
+  wrap.addEventListener('click', (ev) => { if (swallow) { swallow = false; ev.stopPropagation(); ev.preventDefault(); } }, true);
+  wrap.addEventListener('contextmenu', (ev) => { if (ev.target.closest?.('.jr-wk-n')) ev.preventDefault(); });
 }
 function jrWeekList(slots, band = 'all') {
   slots = slots.filter((s) => band === 'all' || s.kids.some((k) => jrInBand(jrGradeMap.get(k.kid), band)));

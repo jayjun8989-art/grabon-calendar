@@ -329,4 +329,14 @@ html,body{overscroll-behavior-y:none}
 .jr-rg{color:var(--ink)!important;white-space:nowrap}.jr-rg.wide{color:#e5484d!important}
 .jr-wk-c.off{opacity:.3}
 .jr-wk-n.off,.jr-chip.off{opacity:.35}
+/* 시간표에서 이름 끌어 옮기기 */
+.jr-wk-n{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.jr-wk-n.lifted{opacity:.25}
+.jr-dnd .jr-wk-c:not(.jr-from){outline:1.5px dashed #b9bfcc;outline-offset:-1px}
+.jr-dnd .jr-wk-c.drop{outline:3px solid var(--accent);outline-offset:-1px;background:#fff6cc;opacity:1}
+.ghost.jr-ghost{background:#111;transform:translate(-50%,-150%)}
+.ask .jr-mv-to{display:block;font-size:16px;color:var(--ink);margin:2px 0 6px}
+.ask .jr-mv-bal{margin-top:6px;color:var(--ink);font-weight:700}
+.ask .jr-mv-bal small{display:block;margin-top:2px}
+.ask .jr-mv-warn{margin-top:6px;color:#c4121a;font-weight:800}
 
