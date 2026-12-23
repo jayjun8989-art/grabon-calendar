@@ -13,7 +13,7 @@ const jrWon = (n) => Number(n || 0).toLocaleString('ko-KR') + '원';
 
 /** 저장이 안 됐으면 반드시 알림창으로 알린다 (잠깐 뜨는 안내는 놓치기 쉽다) */
 async function jrCall(fn, args) {
-  const write = !/_(board|makeups|week|kids|kid|balances)$/.test(fn);
+  const write = !/_(board|makeups|week|kids|kid|balances|grades)$/.test(fn);
   let res;
   try { res = await sb.rpc(fn, args || {}); } catch (e) { res = { error: { message: String(e) } }; }
   if (res.error) {
@@ -44,6 +44,50 @@ function jrBal(b, long) {
   if (b.unpaid) { text += ' · 미결제'; tone = 'bad'; }
   return { text, tone, renew, check: !!(b.loose || b.unpaid) };
 }
+// ----- 학년: -2=5세 … 0=7세, 1~6=초, 7~9=중, 10~12=고 (서버가 해마다 3월에 자동으로 올려 준다) -----
+const JR_GRADES = [-2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+const jrGradeName = (g) => (g == null ? '' : g <= 0 ? `${g + 7}세` : g <= 6 ? `초${g}` : g <= 9 ? `중${g - 6}` : g <= 12 ? `고${g - 9}` : '성인');
+const JR_BANDS = [['all', '전체'], ['pre', '유아'], ['e12', '초1·2'], ['e34', '초3·4'], ['e56', '초5·6'], ['mid', '중·고']];
+const JR_BAND_RANGE = { pre: [-2, 0], e12: [1, 2], e34: [3, 4], e56: [5, 6], mid: [7, 13] };
+const jrInBand = (g, band) => band === 'all' || (g != null && g >= JR_BAND_RANGE[band][0] && g <= JR_BAND_RANGE[band][1]);
+let jrGradeMap = new Map();
+async function jrGradeLoad() {
+  const list = await jrCall('cal_jr_grades');
+  jrGradeMap = new Map(list.map((x) => [x.kid, x.grade]));
+  return list;
+}
+const jrByGrade = (a, b) => (jrGradeMap.get(a.kid) ?? 99) - (jrGradeMap.get(b.kid) ?? 99);
+/** 아이들의 평균 학년 (아무도 안 적었으면 null) */
+const jrAvgGrade = (kids) => { const g = kids.map((k) => jrGradeMap.get(k.kid)).filter((x) => x != null); return g.length ? g.reduce((a, x) => a + x, 0) / g.length : null; };
+function jrGradeSelect(kid, value, done) {
+  const sel = h('select', { class: 'jr-grade-sel', 'aria-label': '학년' }, h('option', { value: '' }, '학년 선택'),
+    JR_GRADES.map((g) => h('option', { value: g, selected: g === value }, jrGradeName(g))));
+  sel.onchange = async () => {
+    const g = sel.value === '' ? null : Number(sel.value);
+    try { await jrCall('cal_jr_grade_set', { p_kid: kid, p_grade: g, p_by: state.name }); } catch { return; }
+    jrGradeMap.set(kid, g);
+    toast('학년을 저장했어요');
+    done?.(g);
+  };
+  return sel;
+}
+/** 학년 한꺼번에 적기 */
+function jrGradeSheet() {
+  const body = h('div');
+  async function draw() {
+    let list;
+    try { list = await jrGradeLoad(); } catch { return; }
+    const rows = list.filter((x) => x.active !== false).sort((a, b) => (a.grade ?? -99) - (b.grade ?? -99) || a.name.localeCompare(b.name));
+    body.replaceChildren(h('div', { class: 'meta' }, '한 번만 적으면 해마다 3월에 자동으로 올라가요. 안 적은 아이가 맨 위에 있어요.'),
+      ...rows.map((x) => h('div', { class: 'jr-row flat' }, h('div', { class: 'jr-who' }, jrNameBtn({ kid: x.kid, name: x.name })), jrGradeSelect(x.kid, x.grade))),
+      rows.length ? '' : h('div', { class: 'empty' }, '아직 아이가 없어요'));
+  }
+  openSheet({ title: '학년 적기', tall: true, body: [body], refresh: draw });
+  draw();
+}
+/** 어디서든 아이 이름을 누르면 상세(남은 횟수·등록·출석·결석·보강) */
+const jrNameBtn = (k, cls) => h('button', { type: 'button', class: cls || 'jr-name', onclick: (e) => { e.stopPropagation(); jrKidSheet(k.kid); } },
+  k.name, jrGradeMap.get(k.kid) != null ? h('small', { class: 'jr-g' }, ' ' + jrGradeName(jrGradeMap.get(k.kid))) : '');
 const jrBalEl = (b, long) => { const x = jrBal(b, long); return x.text ? h('small', { class: 'jr-bal ' + x.tone }, x.text) : ''; };
 /** 출석 기록을 기간으로 세기: 출석(보강으로 온 것 포함) · 결석 · 취소 · 보강으로 온 횟수 · 잡아 둔 보강 */
 function jrTally(marks, from, to) {
@@ -195,7 +239,7 @@ function jrSlotCard(day, s, now, redraw, bals) {
       const id = kid ?? (await jrCall('cal_jr_kid_save', { p_id: null, p_name: name, p_center: 'GRABON', p_memo: null, p_by: state.name })).kid;
       await jrCall('cal_jr_extra', { p_day: day, p_slot: s.id, p_kid: id, p_on: true, p_by: state.name });
       toast(name + ' 이날만 추가했어요');
-    })],
+    }, jrAvgGrade(s.kids))],
     ['휴강', () => { if (confirm(`${fmtDay(day)} ${s.time} 수업을 휴강할까요?\n이 수업 아이들은 [보강] 탭에 모여요.`)) run('cal_jr_close', { p_day: day, p_slot: s.id, p_on: true, p_by: state.name }, '휴강으로 바꿨어요'); }]]);
   const info = [s.kind === '1:1' ? '1:1' : kids.length + '명', s.coaches > 1 ? '코치 ' + s.coaches : '', s.memo].filter(Boolean).join(' · ');
   return h('div', { class: 'jr-slot' + (s.closed ? ' closed' : '') },
@@ -207,7 +251,7 @@ function jrSlotCard(day, s, now, redraw, bals) {
 }
 
 let jrBusy = false;
-function jrKidRow(day, s, k, now, redraw, bal) {
+function jrKidRow(day, s, k, now, redraw, bal, title) {
   const future = day > now;
   const set = async (st) => {
     if (jrBusy) return; // 두 번 눌림 방지
@@ -231,7 +275,7 @@ function jrKidRow(day, s, k, now, redraw, bal) {
     ? h('small', { class: 'jr-mk' }, `보강 ${jrMd(k.makeup.day)} (${jrDow(k.makeup.day)}) ${k.makeup.time}` + (k.makeup.status ? ' · ' + JR_ST[k.makeup.status] : ''))
     : missed ? h('button', { class: 'jr-mkbtn', onclick: () => jrMakeupPick({ kid: k.kid, name: k.name, day, slot: s.id, time: s.time }) }, '보강 잡기 ›') : '';
   return h('div', { class: 'jr-row' },
-    h('div', { class: 'jr-who' }, h('button', { class: 'jr-name', onclick: () => jrKidSheet(k.kid) }, k.name, tags), jrBalEl(bal), sub,
+    h('div', { class: 'jr-who' }, title ? h('b', {}, title, tags) : h('button', { class: 'jr-name', onclick: () => jrKidSheet(k.kid) }, k.name, tags), jrBalEl(bal), sub,
       k.note && k.note !== '보강' ? h('small', {}, k.note) : ''),
     s.closed || k.hold ? '' : h('div', { class: 'jr-st' }, Object.entries(JR_ST)
       .filter(([st]) => !(future && st === 'present'))
@@ -304,39 +348,56 @@ async function jrMakeupView(redraw) {
 // ----- 시간표 탭: [한눈에] 요일×시간 표 / [요일별] 목록 -----
 let jrTableMode = null; // junior.js 는 app.js 보다 먼저 읽히므로 store 는 화면을 열 때 읽는다
 async function jrTableView() {
-  const w = await jrCall('cal_jr_week');
+  const [w, grades] = await Promise.all([jrCall('cal_jr_week'), jrGradeLoad()]);
   jrTableMode = jrTableMode || store.get('jrTable', 'grid');
+  const noGrade = grades.filter((x) => x.active !== false && x.grade == null).length;
+  let band = 'all';
   const kidsAll = new Set(w.slots.flatMap((s) => s.kids.map((k) => k.kid)));
   const body = h('div');
-  const draw = () => body.replaceChildren(jrTableMode === 'grid' ? jrWeekGrid(w.slots, jrSlotEdit, w.ref === w.today ? new Date(w.today + 'T12:00').getDay() : -1) : jrWeekList(w.slots));
+  const draw = () => body.replaceChildren(jrTableMode === 'grid' ? jrWeekGrid(w.slots, jrSlotEdit, w.ref === w.today ? new Date(w.today + 'T12:00').getDay() : -1, band) : jrWeekList(w.slots, band));
+  const bands = h('div', { class: 'jr-bands' });
+  const drawBands = () => bands.replaceChildren(...JR_BANDS.map(([k, label]) => h('button', { type: 'button', class: k === band ? 'on' : '', onclick: () => { band = k; drawBands(); draw(); } }, label)),
+    h('button', { type: 'button', class: 'edit', onclick: jrGradeSheet }, noGrade ? `학년 적기 (${noGrade}명)` : '학년 고치기'));
+  drawBands();
   const seg = jrSeg([['grid', '한눈에 보기'], ['list', '요일별 목록']], jrTableMode, (v) => { jrTableMode = v; store.set('jrTable', v); draw(); });
   draw();
   return h('div', {},
     seg,
+    bands,
     h('div', { class: 'meta' }, `${fmtDay(w.ref)} 기준 · 수업 ${w.slots.length}개 · 아이 ${kidsAll.size}명 · 수업을 누르면 고칠 수 있어요\n고치면 ${w.ref === w.today ? '오늘' : fmtDay(w.ref)}부터 적용되고, 지난 출석 기록은 그대로 남아요.`),
     body,
     h('button', { class: 'primary wide', onclick: () => jrSlotEdit(null) }, '＋ 수업 추가'));
 }
 /** 일주일 표: 가로 요일, 세로 시각, 칸마다 아이 이름 */
-function jrWeekGrid(slots, onPick, todayDow) {
+function jrWeekGrid(slots, onPick, todayDow, band = 'all') {
   const days = JR_DOWS.filter((d) => slots.some((s) => Number(s.dow) === d));
   const times = [...new Set(slots.map((s) => s.time))].sort();
   if (!days.length) return h('div', { class: 'empty' }, '아직 수업이 없어요');
   const kidsOn = (d) => new Set(slots.filter((s) => Number(s.dow) === d).flatMap((s) => s.kids.map((k) => k.kid))).size;
+  // 칸의 학년 범위: 3학년 넘게 벌어지면 빨갛게
+  const range = (kids) => {
+    const g = kids.map((k) => jrGradeMap.get(k.kid)).filter((x) => x != null);
+    if (!g.length) return '';
+    const lo = Math.min(...g), hi = Math.max(...g);
+    return h('i', { class: 'jr-rg' + (hi - lo >= 3 ? ' wide' : '') }, lo === hi ? jrGradeName(lo) : `${jrGradeName(lo)}~${jrGradeName(hi)}`);
+  };
+  const off = (s) => band !== 'all' && !s.kids.some((k) => jrInBand(jrGradeMap.get(k.kid), band));
   return h('div', { class: 'jr-wk-wrap' }, h('table', { class: 'jr-wk', style: '--n:' + days.length },
     h('thead', {}, h('tr', {}, h('th', {}, ''), days.map((d) => h('th', { class: (d === 0 ? 'sun' : d === 6 ? 'sat' : '') + (d === todayDow ? ' today' : '') }, DOW[d], h('small', {}, d === todayDow ? '오늘' : kidsOn(d) + '명'))))),
     h('tbody', {}, times.map((t) => h('tr', {}, h('th', {}, t),
       days.map((d) => h('td', {}, slots.filter((s) => Number(s.dow) === d && s.time === t).map((s) =>
-        h('button', { class: 'jr-wk-c' + (s.kind === '1:1' ? ' one' : '') + (s.kids.length ? '' : ' empty'), onclick: () => onPick(s) },
-          h('b', {}, s.kind === '1:1' ? '1:1' : s.kids.length + '명'), s.coaches > 1 ? h('i', {}, '코치 ' + s.coaches) : '',
-          s.kids.map((k) => h('span', {}, k.name)))))))))));
+        h('div', { class: 'jr-wk-c' + (s.kind === '1:1' ? ' one' : '') + (s.kids.length ? '' : ' empty') + (off(s) ? ' off' : ''), onclick: () => onPick(s) },
+          h('button', { type: 'button', class: 'jr-wk-h', 'aria-label': `${DOW[d]} ${t} 수업 고치기` },
+            h('b', {}, s.kind === '1:1' ? '1:1' : s.kids.length + '명'), s.coaches > 1 ? h('i', {}, '코치 ' + s.coaches) : '', range(s.kids)),
+          [...s.kids].sort(jrByGrade).map((k) => jrNameBtn(k, 'jr-wk-n' + (jrInBand(jrGradeMap.get(k.kid), band) ? '' : ' off'))))))))))));
 }
-function jrWeekList(slots) {
+function jrWeekList(slots, band = 'all') {
+  slots = slots.filter((s) => band === 'all' || s.kids.some((k) => jrInBand(jrGradeMap.get(k.kid), band)));
   const groups = JR_DOWS.map((d) => [d, slots.filter((s) => Number(s.dow) === d)]).filter(([, l]) => l.length);
   return h('div', {}, groups.map(([d, list]) => h('div', { class: 'jr-sec' }, h('h3', {}, DOW[d] + '요일'),
-    list.map((s) => h('button', { class: 'item', onclick: () => jrSlotEdit(s) }, h('time', {}, s.time),
-      h('div', {}, h('strong', {}, [s.kind === '1:1' ? '1:1' : s.kids.length + '명', s.coaches > 1 ? '코치 ' + s.coaches : '', s.memo].filter(Boolean).join(' · ')),
-        h('small', {}, s.kids.map((k) => k.name).join(', ') || '아이 없음')))))));
+    list.map((s) => h('div', { class: 'item', onclick: () => jrSlotEdit(s) }, h('time', {}, s.time),
+      h('div', {}, h('button', { type: 'button', class: 'jr-slot-t' }, [s.kind === '1:1' ? '1:1' : s.kids.length + '명', s.coaches > 1 ? '코치 ' + s.coaches : '', s.memo].filter(Boolean).join(' · '), ' · 고치기 ›'),
+        h('div', { class: 'jr-names' }, s.kids.length ? [...s.kids].sort(jrByGrade).map((k) => jrNameBtn(k, 'jr-chip' + (jrInBand(jrGradeMap.get(k.kid), band) ? '' : ' off'))) : h('small', {}, '아이 없음'))))))));
 }
 
 function jrSlotEdit(slot) {
@@ -358,7 +419,7 @@ function jrSlotEdit(slot) {
     try { w = await jrCall('cal_jr_week'); } catch { return; }
     const kids = (w.slots.find((x) => x.id === cur.id) || { kids: [] }).kids;
     kidsBox.replaceChildren(
-      ...kids.map((k) => h('div', { class: 'jr-row flat' }, h('div', { class: 'jr-who' }, h('b', {}, k.name)),
+      ...kids.map((k) => h('div', { class: 'jr-row flat' }, h('div', { class: 'jr-who' }, jrNameBtn(k)),
         h('button', { class: 'link', onclick: async () => {
           if (!confirm(`${k.name} 을(를) 이 수업에서 뺄까요?\n오늘부터 빠지고 지난 출석은 남아요.`)) return;
           try { await jrCall('cal_jr_roster_end', { p_id: k.roster, p_by: state.name }); } catch { return; }
@@ -368,7 +429,7 @@ function jrSlotEdit(slot) {
       h('button', { class: 'pill wide', onclick: () => jrKidPick('수업에 아이 넣기', async (kid, name) => {
         await jrCall('cal_jr_roster_add', { p_slot: cur.id, p_kid: kid, p_name: name, p_center: 'GRABON', p_by: state.name });
         toast(name + ' 넣었어요');
-      }) }, '＋ 아이 넣기'));
+      }, jrAvgGrade(kids)) }, '＋ 아이 넣기'));
   }
   const save = h('button', { class: 'primary', onclick: async () => {
     if (!time.value) { toast('시작 시각을 넣어 주세요'); return; }
@@ -402,7 +463,7 @@ function jrSlotEdit(slot) {
 }
 
 // ----- 아이 고르기 (명단 찾기 · 새 아이) -----
-function jrKidPick(title, onPick) {
+function jrKidPick(title, onPick, near = null) {
   const q = h('input', { type: 'search', placeholder: '이름 찾기 · 없으면 새 이름 입력' });
   const out = h('div');
   let timer, seq = 0, busy = false;
@@ -416,12 +477,14 @@ function jrKidPick(title, onPick) {
     const mine = ++seq;
     const term = q.value.trim();
     let rows;
-    try { rows = await jrCall('cal_jr_kids', { p_q: term }); } catch { return; }
+    try { [rows] = await Promise.all([jrCall('cal_jr_kids', { p_q: term }), jrGradeLoad()]); } catch { return; }
     if (mine !== seq) return;
+    const far = (r) => (jrGradeMap.get(r.kid) == null ? 99 : Math.abs(jrGradeMap.get(r.kid) - near));
+    if (near != null) rows = [...rows].sort((a, b) => far(a) - far(b));
     out.replaceChildren(
       term && !rows.some((r) => r.name === term) ? h('button', { class: 'primary wide', onclick: () => pick(null, term) }, `＋ '${term}' 새 아이로`) : '',
       ...rows.map((r) => h('button', { class: 'item', onclick: () => pick(r.kid, r.name) },
-        h('div', {}, h('strong', {}, r.name), r.memo || !r.active ? h('small', {}, [r.memo, r.active ? '' : '쉬는 중'].filter(Boolean).join(' · ')) : ''))),
+        h('div', {}, h('strong', {}, r.name, jrGradeMap.get(r.kid) != null ? h('small', { class: 'jr-g' }, ' ' + jrGradeName(jrGradeMap.get(r.kid))) : ''), r.memo || !r.active ? h('small', {}, [r.memo, r.active ? '' : '쉬는 중'].filter(Boolean).join(' · ')) : ''))),
       !rows.length && !term ? h('div', { class: 'empty' }, '아직 명단이 없어요') : '');
   }
   q.oninput = () => { clearTimeout(timer); timer = setTimeout(run, 250); };
@@ -465,9 +528,10 @@ async function jrPassView() {
 // ----- 아이 한 명: 남은 횟수 · 등록(결제)·연기 · 출석 기록 · 바뀐 내역 -----
 function jrKidSheet(kid) {
   const body = h('div');
+  let day = today();
   async function draw() {
-    let k;
-    try { k = await jrCall('cal_jr_kid', { p_kid: kid }); } catch { body.replaceChildren(h('div', { class: 'empty' }, '불러오지 못했어요'), h('button', { class: 'pill wide', onclick: draw }, '다시 불러오기')); return; }
+    let k, board;
+    try { [k, board] = await Promise.all([jrCall('cal_jr_kid', { p_kid: kid }), jrCall('cal_jr_board', { p_from: day, p_to: day }), jrGradeLoad()]); } catch { body.replaceChildren(h('div', { class: 'empty' }, '불러오지 못했어요'), h('button', { class: 'pill wide', onclick: draw }, '다시 불러오기')); return; }
     if (!k) { body.replaceChildren(h('div', { class: 'empty' }, '찾을 수 없어요')); return; }
     s.title.textContent = k.name;
     const L = k.ledger, b = jrBal(L.sum);
@@ -476,6 +540,13 @@ function jrKidSheet(kid) {
     const recent = k.marks.filter((m) => m.day > addDays(k.today, -366));
     body.replaceChildren(
       h('div', { class: 'jr-big ' + jrBal(L.sum, true).tone }, jrBal(L.sum, true).text, L.sum.hold ? h('div', {}, `연기 중 ~${jrMd(L.sum.hold)}`) : ''),
+      h('div', { class: 'jr-card' }, h('h3', {}, '수업 체크 · 출석을 누르면 1회 차감'),
+        jrNav(day, board.today, (d) => { day = d; draw(); }),
+        (() => {
+          const mine = ((board.days[0] || {}).slots || []).flatMap((x) => x.kids.filter((c) => c.kid === k.kid).map((c) => jrKidRow(day, x, c, board.today, draw, null, x.time + (x.closed ? ' · 휴강' : ' 수업'))));
+          return mine.length ? mine : h('div', { class: 'empty small' }, '이날은 수업이 없어요 (‹ › 로 날짜를 옮기거나 [출석] 탭에서 ⋯ → 아이 추가)');
+        })()),
+      h('div', { class: 'jr-row flat' }, h('div', { class: 'jr-who' }, h('b', {}, '학년')), jrGradeSelect(k.kid, jrGradeMap.get(k.kid), draw)),
       jrSummary(k, L),
       L.loose.length ? h('div', { class: 'jr-warn' }, h('b', {}, '어느 등록에도 안 들어간 출석'),
         h('div', {}, L.loose.map((x) => `${jrMd(x.day)} ${x.time} (${why[x.why]})`).join(', ')),
@@ -503,6 +574,7 @@ function jrKidSheet(kid) {
       } }, '이름·메모 고치기'));
   }
   const s = openSheet({ title: '주니어', tall: true, body: [body], refresh: draw });
+  s.drawComments = draw; // 다른 기기에서 체크해도 바로 보이게
   draw();
 }
 /** 아이 화면 맨 위: 지금 등록(마감·남은 날) + 지금까지의 등록 이력 · 출석/결석/취소/보강 합계 */
