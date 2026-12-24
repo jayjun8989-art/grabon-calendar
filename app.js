@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.34';
+const VERSION = '1.0.35';
 // 공휴일(센터는 쉬지 않음, 표시만). 해마다 추가
 const HOLIDAYS = { '2026-01-01': '신정', '2026-02-16': '연휴', '2026-02-17': '설날', '2026-02-18': '연휴', '2026-03-01': '삼일절', '2026-03-02': '대체', '2026-05-01': '노동절', '2026-05-05': '어린이', '2026-05-24': '석탄일', '2026-05-25': '대체', '2026-06-03': '선거일', '2026-06-06': '현충일', '2026-07-17': '제헌절', '2026-08-15': '광복절', '2026-08-17': '대체', '2026-09-24': '연휴', '2026-09-25': '추석', '2026-09-26': '연휴', '2026-10-03': '개천절', '2026-10-05': '대체', '2026-10-09': '한글날', '2026-12-25': '성탄절', '2027-01-01': '신정', '2027-02-06': '연휴', '2027-02-07': '설날', '2027-02-08': '연휴', '2027-02-09': '대체', '2027-03-01': '삼일절', '2027-05-01': '노동절', '2027-05-03': '대체', '2027-05-05': '어린이', '2027-05-13': '석탄일', '2027-06-06': '현충일', '2027-07-17': '제헌절', '2027-07-19': '대체', '2027-08-15': '광복절', '2027-08-16': '대체', '2027-09-14': '연휴', '2027-09-15': '추석', '2027-09-16': '연휴', '2027-10-03': '개천절', '2027-10-04': '대체', '2027-10-09': '한글날', '2027-10-11': '대체', '2027-12-25': '성탄절', '2027-12-27': '대체', '2028-01-01': '신정', '2028-01-26': '연휴', '2028-01-27': '설날', '2028-01-28': '연휴', '2028-03-01': '삼일절', '2028-04-12': '선거일', '2028-05-01': '노동절', '2028-05-02': '석탄일', '2028-05-05': '어린이', '2028-06-06': '현충일', '2028-07-17': '제헌절', '2028-08-15': '광복절', '2028-10-02': '연휴', '2028-10-03': '추석', '2028-10-04': '연휴', '2028-10-05': '대체', '2028-10-09': '한글날', '2028-12-25': '성탄절', '2029-01-01': '신정', '2029-02-12': '연휴', '2029-02-13': '설날', '2029-02-14': '연휴', '2029-03-01': '삼일절', '2029-05-01': '노동절', '2029-05-05': '어린이', '2029-05-07': '대체', '2029-05-20': '석탄일', '2029-05-21': '대체', '2029-06-06': '현충일', '2029-07-17': '제헌절', '2029-08-15': '광복절', '2029-09-21': '연휴', '2029-09-22': '추석', '2029-09-23': '연휴', '2029-09-24': '대체', '2029-10-03': '개천절', '2029-10-09': '한글날', '2029-12-25': '성탄절', '2030-01-01': '신정', '2030-02-02': '연휴', '2030-02-03': '설날', '2030-02-04': '연휴', '2030-02-05': '대체', '2030-03-01': '삼일절', '2030-05-01': '노동절', '2030-05-05': '어린이', '2030-05-06': '대체', '2030-05-09': '석탄일', '2030-06-06': '현충일', '2030-07-17': '제헌절', '2030-08-15': '광복절', '2030-09-11': '연휴', '2030-09-12': '추석', '2030-09-13': '연휴', '2030-10-03': '개천절', '2030-10-09': '한글날', '2030-12-25': '성탄절' };
 const SHARED_EMAIL = 'timetree@oncle.local';
@@ -1015,6 +1015,33 @@ async function boot() {
 boot();
 
 // ---------- 아이폰: 키보드가 올라와도 창이 화면 안에 보이게 ----------
+// ---------- 화면 고정: 손가락에 끌려 밀리거나 튕기거나 두 손가락으로 확대되지 않게. 목록처럼 스크롤되는 곳 안에서만 움직인다 ----------
+(() => {
+  let sx = 0, sy = 0;
+  const canScroll = (el, dx, dy) => {
+    for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+      const st = getComputedStyle(el);
+      if (Math.abs(dy) >= Math.abs(dx)) {
+        if (/auto|scroll/.test(st.overflowY) && el.scrollHeight > el.clientHeight + 1
+          && ((dy > 0 && el.scrollTop > 0) || (dy < 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1))) return true;
+      } else if (/auto|scroll/.test(st.overflowX) && el.scrollWidth > el.clientWidth + 1
+        && ((dx > 0 && el.scrollLeft > 0) || (dx < 0 && el.scrollLeft + el.clientWidth < el.scrollWidth - 1))) return true;
+    }
+    return false;
+  };
+  document.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches.length > 1) { if (e.cancelable) e.preventDefault(); return; }
+    const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    sx = t.clientX; sy = t.clientY;
+    const el = e.target;
+    if (el === document.activeElement && /INPUT|TEXTAREA/.test(el.tagName)) return; // 글자 커서 옮기기
+    if (e.cancelable && !canScroll(el, dx, dy)) e.preventDefault();
+  }, { passive: false });
+  for (const n of ['gesturestart', 'gesturechange']) document.addEventListener(n, (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('focusout', () => setTimeout(() => window.scrollTo(0, 0), 100)); // 키보드 닫힌 뒤 밀린 채로 남지 않게
+})();
+
 // 키보드가 올라오면 보이는 영역(visualViewport)만 줄어든다. 창을 그 영역에 맞추고, 누른 입력칸을 보이는 곳으로 올린다
 (() => {
   const vv = window.visualViewport;
@@ -1035,6 +1062,13 @@ boot();
   document.addEventListener('focusin', (e) => {
     const el = e.target;
     if (!el.closest || !el.closest('.sheet') || !/INPUT|TEXTAREA|SELECT/.test(el.tagName)) return;
-    setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350);
+    // 창 안쪽만 스크롤한다 (scrollIntoView 는 화면 전체까지 밀어 버린다)
+    setTimeout(() => {
+      const box = el.closest('.sheet-body');
+      if (!box) return;
+      const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+      if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - (b.height - r.height) / 2;
+      window.scrollTo(0, 0);
+    }, 350);
   });
 })();

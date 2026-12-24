@@ -339,4 +339,9 @@ html,body{overscroll-behavior-y:none}
 .ask .jr-mv-bal{margin-top:6px;color:var(--ink);font-weight:700}
 .ask .jr-mv-bal small{display:block;margin-top:2px}
 .ask .jr-mv-warn{margin-top:6px;color:#c4121a;font-weight:800}
+/* 화면 고정: 페이지 자체는 절대 움직이지 않는다 (아이폰의 끌림·튕김·두 손가락 확대) */
+html{height:100%;overflow:hidden;touch-action:pan-x pan-y}
+body{position:fixed;left:0;top:0;right:0;bottom:0;width:100%;overflow:hidden;overscroll-behavior:none}
+#login{height:100%;overflow-y:auto}
+.sheet-body,.jr-wk-wrap{overscroll-behavior:contain}
 
