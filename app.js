@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.37';
+const VERSION = '1.0.38';
 // 공휴일(센터는 쉬지 않음, 표시만). 해마다 추가
 const HOLIDAYS = { '2026-01-01': '신정', '2026-02-16': '연휴', '2026-02-17': '설날', '2026-02-18': '연휴', '2026-03-01': '삼일절', '2026-03-02': '대체', '2026-05-01': '노동절', '2026-05-05': '어린이', '2026-05-24': '석탄일', '2026-05-25': '대체', '2026-06-03': '선거일', '2026-06-06': '현충일', '2026-07-17': '제헌절', '2026-08-15': '광복절', '2026-08-17': '대체', '2026-09-24': '연휴', '2026-09-25': '추석', '2026-09-26': '연휴', '2026-10-03': '개천절', '2026-10-05': '대체', '2026-10-09': '한글날', '2026-12-25': '성탄절', '2027-01-01': '신정', '2027-02-06': '연휴', '2027-02-07': '설날', '2027-02-08': '연휴', '2027-02-09': '대체', '2027-03-01': '삼일절', '2027-05-01': '노동절', '2027-05-03': '대체', '2027-05-05': '어린이', '2027-05-13': '석탄일', '2027-06-06': '현충일', '2027-07-17': '제헌절', '2027-07-19': '대체', '2027-08-15': '광복절', '2027-08-16': '대체', '2027-09-14': '연휴', '2027-09-15': '추석', '2027-09-16': '연휴', '2027-10-03': '개천절', '2027-10-04': '대체', '2027-10-09': '한글날', '2027-10-11': '대체', '2027-12-25': '성탄절', '2027-12-27': '대체', '2028-01-01': '신정', '2028-01-26': '연휴', '2028-01-27': '설날', '2028-01-28': '연휴', '2028-03-01': '삼일절', '2028-04-12': '선거일', '2028-05-01': '노동절', '2028-05-02': '석탄일', '2028-05-05': '어린이', '2028-06-06': '현충일', '2028-07-17': '제헌절', '2028-08-15': '광복절', '2028-10-02': '연휴', '2028-10-03': '추석', '2028-10-04': '연휴', '2028-10-05': '대체', '2028-10-09': '한글날', '2028-12-25': '성탄절', '2029-01-01': '신정', '2029-02-12': '연휴', '2029-02-13': '설날', '2029-02-14': '연휴', '2029-03-01': '삼일절', '2029-05-01': '노동절', '2029-05-05': '어린이', '2029-05-07': '대체', '2029-05-20': '석탄일', '2029-05-21': '대체', '2029-06-06': '현충일', '2029-07-17': '제헌절', '2029-08-15': '광복절', '2029-09-21': '연휴', '2029-09-22': '추석', '2029-09-23': '연휴', '2029-09-24': '대체', '2029-10-03': '개천절', '2029-10-09': '한글날', '2029-12-25': '성탄절', '2030-01-01': '신정', '2030-02-02': '연휴', '2030-02-03': '설날', '2030-02-04': '연휴', '2030-02-05': '대체', '2030-03-01': '삼일절', '2030-05-01': '노동절', '2030-05-05': '어린이', '2030-05-06': '대체', '2030-05-09': '석탄일', '2030-06-06': '현충일', '2030-07-17': '제헌절', '2030-08-15': '광복절', '2030-09-11': '연휴', '2030-09-12': '추석', '2030-09-13': '연휴', '2030-10-03': '개천절', '2030-10-09': '한글날', '2030-12-25': '성탄절' };
 const SHARED_EMAIL = 'timetree@oncle.local';
@@ -213,7 +213,7 @@ function render() {
           if (state.pick) return placeOn(day);
           if (jrHit(ev)) return openJunior(day); // 주니어 숫자를 누르면 바로 그날 출석
           // 일정 줄을 눌렀으면 바로 세부·댓글, 빈 곳이면 그날 목록
-          const bar = ev.clientX || ev.clientY ? barAt(ev.clientX, ev.clientY, ev.currentTarget) : null;
+          const bar = (ev.clientX || ev.clientY) && !moreHit(ev.clientX, ev.clientY, ev.currentTarget) ? barAt(ev.clientX, ev.clientY, ev.currentTarget) : null;
           bar ? showEvent(bar.dataset.id) : openDay(day);
         },
       }, h('b', { class: HOLIDAYS[day] || i === 0 ? 'sun' : i === 6 ? 'sat' : '' }, String(toDate(day).getUTCDate())),
@@ -482,6 +482,10 @@ function barAt(x, y, cell) {
     if (d < dist) { best = bar; dist = d; }
   }
   return best && dist <= 30 ? best : null;
+}
+// "+3" 줄(과 그 아래)을 눌렀는지: 그러면 위 일정이 아니라 그날 전체 목록을 연다
+function moreHit(x, y, cell) {
+  return [...cell.closest('.week').querySelectorAll('.more')].some((m) => { const r = m.getBoundingClientRect(); return x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 2; });
 }
 function liftDrag() {
   if (!drag || drag.on) return;
@@ -827,7 +831,7 @@ async function openMenu() {
       h('div', { class: 'field' }, h('label', {}, '알림'),
         h('label', { class: 'check' }, on, '이 기기에서 알림 받기'),
         pushSupported() ? prefBoxes : h('div', { class: 'meta' }, '아이폰은 사파리에서 [공유 → 홈 화면에 추가] 후 그 아이콘으로 열면 알림을 켤 수 있어요.')),
-      stepper('일정 글씨 크기 (줄이면 한 칸에 더 많이 보여요)', 'zoom', 100, 60, 130, 5, '%'),
+      stepper('일정 글씨 크기 (달력을 두 손가락으로 벌리거나 모아도 돼요)', 'zoom', 100, 60, 160, 5, '%'),
       stepper('위쪽 여백 (맨 위 년월이 잘려 안 보일 때 늘리세요)', 'top', 0, 0, 120, 10, 'px'),
       h('div', { class: 'field' }, h('label', {}, '색상 이름 (모든 직원에게 공통)'), labelInputs),
       state.staff
@@ -969,6 +973,32 @@ window.addEventListener('pointerup', (e) => {
     goMonth(addMonths(state.month, dx < 0 ? 1 : -1));
   }
 });
+// 두 손가락(엄지·검지)으로 벌리면 일정 글씨가 커지고, 모으면 작아진다. 설정의 "일정 글씨 크기"와 같은 값
+let pinch = null;
+const spread = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+$('grid').addEventListener('touchstart', (e) => {
+  if (e.touches.length !== 2) return;
+  stopDrag(); touch = null;
+  pinch = { d: spread(e.touches) || 1, zoom: VIEW.zoom };
+}, { passive: true });
+$('grid').addEventListener('touchmove', (e) => {
+  if (!pinch || e.touches.length < 2) return;
+  const z = Math.max(60, Math.min(160, Math.round((pinch.zoom * spread(e.touches)) / pinch.d / 5) * 5));
+  if (z === VIEW.zoom) return;
+  VIEW.zoom = z;
+  const root = document.documentElement; // 벌리는 동안은 글씨만 바로 바꾸고, 손을 떼면 다시 배치한다
+  root.style.setProperty('--zoom', String(z / 100));
+  root.style.setProperty('--bar', barH() + 'px');
+  toast('일정 글씨 ' + z + '%');
+}, { passive: true });
+const endPinch = (e) => {
+  if (!pinch || e.touches.length >= 2) return;
+  const changed = pinch.zoom !== VIEW.zoom;
+  pinch = null; touch = null; swallowClick = true;
+  if (changed) { store.set('zoom', VIEW.zoom); render(); }
+};
+$('grid').addEventListener('touchend', endPinch);
+$('grid').addEventListener('touchcancel', endPinch);
 let resizeTimer;
 window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => state.month && render(), 150); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && started) { checkUpdate(); scheduleReload(); recheckStaff(); } });
