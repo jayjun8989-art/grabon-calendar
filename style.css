@@ -351,4 +351,11 @@ html.embed #app>header{margin-top:0;padding-top:calc(8px + var(--top,0px))}
 html.embed #addBtn{bottom:18px}
 html.embed #viewBtn{bottom:8px}
 html.embed #dow,html.embed .week>*{min-width:0}
-
+/* 코치에서 넘어온 좁은 폰: 년월이 잘리지 않게 */
+@media (max-width:389px){
+  #app>header #coachBtn{padding:6px 7px;font-size:12px}
+  #app>header #coachBtn ~ .att-btn{padding:6px 7px;font-size:11.5px}
+  #app>header #coachBtn ~ .title{flex:none;font-size:16px;padding:4px 2px}
+  #app>header #coachBtn ~ .pill{padding:6px 8px;font-size:12px}
+  #app>header #coachBtn ~ .icon{width:32px!important;height:32px!important}
+}
