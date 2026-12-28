@@ -592,6 +592,7 @@ function jrKidPick(title, onPick, near = null) {
     let rows;
     try { [rows] = await Promise.all([jrCall('cal_jr_kids', { p_q: term }), jrGradeLoad()]); } catch { return; }
     if (mine !== seq) return;
+    rows = rows.filter((r) => r.active !== false || r.name === term); // 삭제한 아이는 이름을 다 적었을 때만 다시 보인다
     const far = (r) => (jrGradeMap.get(r.kid) == null ? 99 : Math.abs(jrGradeMap.get(r.kid) - near));
     if (near != null) rows = [...rows].sort((a, b) => far(a) - far(b));
     out.replaceChildren(
