@@ -18,12 +18,14 @@
   <form id="loginForm">
     <img src="logo.png" alt="GRABON">
     <h1>TIME TREE</h1>
-    <p>공용 비밀번호와 내 이름을 입력하세요.</p>
+    <p id="loginHelp">내 이름과 직원코드를 입력하세요.</p>
     <input value="timetree" autocomplete="username" readonly hidden>
-    <input id="loginPw" type="password" placeholder="공용 비밀번호" autocomplete="current-password" required>
-    <input id="loginName" placeholder="내 이름 (일정에 표시)" maxlength="20" required>
+    <input id="loginName" placeholder="내 이름" maxlength="20" required>
+    <input id="loginCode" type="password" inputmode="numeric" placeholder="직원코드" autocomplete="off" maxlength="20">
+    <input id="loginPw" type="password" placeholder="공용 비밀번호" autocomplete="current-password" hidden>
     <button class="primary">로그인</button>
     <div id="loginErr" class="err"></div>
+    <button type="button" id="loginModeBtn" class="link">공용 비밀번호로 로그인</button>
     <button type="button" id="setPwBtn" class="link">공용 비밀번호 만들기 · 바꾸기 (관리자)</button>
   </form>
 </div>

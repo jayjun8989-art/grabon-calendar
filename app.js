@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.47';
+const VERSION = '1.0.48';
 // 공휴일(센터는 쉬지 않음, 표시만). 해마다 추가
 const HOLIDAYS = { '2026-01-01': '신정', '2026-02-16': '연휴', '2026-02-17': '설날', '2026-02-18': '연휴', '2026-03-01': '삼일절', '2026-03-02': '대체', '2026-05-01': '노동절', '2026-05-05': '어린이', '2026-05-24': '석탄일', '2026-05-25': '대체', '2026-06-03': '선거일', '2026-06-06': '현충일', '2026-07-17': '제헌절', '2026-08-15': '광복절', '2026-08-17': '대체', '2026-09-24': '연휴', '2026-09-25': '추석', '2026-09-26': '연휴', '2026-10-03': '개천절', '2026-10-05': '대체', '2026-10-09': '한글날', '2026-12-25': '성탄절', '2027-01-01': '신정', '2027-02-06': '연휴', '2027-02-07': '설날', '2027-02-08': '연휴', '2027-02-09': '대체', '2027-03-01': '삼일절', '2027-05-01': '노동절', '2027-05-03': '대체', '2027-05-05': '어린이', '2027-05-13': '석탄일', '2027-06-06': '현충일', '2027-07-17': '제헌절', '2027-07-19': '대체', '2027-08-15': '광복절', '2027-08-16': '대체', '2027-09-14': '연휴', '2027-09-15': '추석', '2027-09-16': '연휴', '2027-10-03': '개천절', '2027-10-04': '대체', '2027-10-09': '한글날', '2027-10-11': '대체', '2027-12-25': '성탄절', '2027-12-27': '대체', '2028-01-01': '신정', '2028-01-26': '연휴', '2028-01-27': '설날', '2028-01-28': '연휴', '2028-03-01': '삼일절', '2028-04-12': '선거일', '2028-05-01': '노동절', '2028-05-02': '석탄일', '2028-05-05': '어린이', '2028-06-06': '현충일', '2028-07-17': '제헌절', '2028-08-15': '광복절', '2028-10-02': '연휴', '2028-10-03': '추석', '2028-10-04': '연휴', '2028-10-05': '대체', '2028-10-09': '한글날', '2028-12-25': '성탄절', '2029-01-01': '신정', '2029-02-12': '연휴', '2029-02-13': '설날', '2029-02-14': '연휴', '2029-03-01': '삼일절', '2029-05-01': '노동절', '2029-05-05': '어린이', '2029-05-07': '대체', '2029-05-20': '석탄일', '2029-05-21': '대체', '2029-06-06': '현충일', '2029-07-17': '제헌절', '2029-08-15': '광복절', '2029-09-21': '연휴', '2029-09-22': '추석', '2029-09-23': '연휴', '2029-09-24': '대체', '2029-10-03': '개천절', '2029-10-09': '한글날', '2029-12-25': '성탄절', '2030-01-01': '신정', '2030-02-02': '연휴', '2030-02-03': '설날', '2030-02-04': '연휴', '2030-02-05': '대체', '2030-03-01': '삼일절', '2030-05-01': '노동절', '2030-05-05': '어린이', '2030-05-06': '대체', '2030-05-09': '석탄일', '2030-06-06': '현충일', '2030-07-17': '제헌절', '2030-08-15': '광복절', '2030-09-11': '연휴', '2030-09-12': '추석', '2030-09-13': '연휴', '2030-10-03': '개천절', '2030-10-09': '한글날', '2030-12-25': '성탄절' };
 const SHARED_EMAIL = 'timetree@oncle.local';
@@ -19,7 +19,9 @@ if (EMBED) {
   clampW(); window.addEventListener('resize', clampW);
   try { window.parent.addEventListener('resize', clampW); } catch {}
 }
-const gbToken = () => { try { return localStorage.getItem('gb_tok') || ''; } catch { return ''; } };
+// 타임트리에서 직접 직원코드로 들어온 기기는 cal.staffTok, 운동일지 앱에서 들어온 기기는 gb_tok
+const ownToken = () => { try { return localStorage.getItem('cal.staffTok') || ''; } catch { return ''; } };
+const gbToken = () => { try { return ownToken() || localStorage.getItem('gb_tok') || ''; } catch { return ''; } };
 /** 직원 확인 (+ needSession 이면 공용 계정 로그인까지). 직원이 아니면 {ok:false}, 연결 실패면 null */
 async function staffLogin(needSession) {
   const token = gbToken();
@@ -29,7 +31,11 @@ async function staffLogin(needSession) {
       method: 'POST', headers: { 'content-type': 'application/json', apikey: SB_KEY },
       body: JSON.stringify({ token, session: needSession }),
     });
-    if (res.status === 403) return { ok: false };
+    if (res.status === 403) {
+      // 타임트리에서 받은 로그인이 끝났으면 지우고, 운동일지 앱 로그인이 있으면 그것으로 다시 확인
+      if (token === ownToken()) { localStorage.removeItem('cal.staffTok'); return staffLogin(needSession); }
+      return { ok: false };
+    }
     if (!res.ok) return null;
     return await res.json();
   } catch { return null; }
@@ -858,12 +864,13 @@ async function openMenu() {
       stepper('일정 글씨 크기 (달력을 두 손가락으로 벌리거나 모아도 돼요)', 'zoom', 100, 60, 160, 5, '%'),
       stepper('위쪽 여백 (맨 위 년월이 잘려 안 보일 때 늘리세요)', 'top', 0, 0, 120, 10, 'px'),
       h('div', { class: 'field' }, h('label', {}, '색상 이름 (모든 직원에게 공통)'), labelInputs),
-      state.staff
+      state.staff && !ownToken()
         ? h('div', { class: 'meta' }, '운동일지 앱에 직원코드로 로그인되어 있어요. 로그아웃은 운동일지 앱에서 하면 여기도 함께 풀려요.')
         : h('button', { class: 'pill', onclick: async () => {
           if (!confirm('로그아웃할까요?')) return;
           leaving = true;
           await disablePush().catch(() => {});
+          localStorage.removeItem('cal.staffTok'); store.set('viaStaff', false);
           await sb.auth.signOut({ scope: 'local' });
           location.replace('./');
         } }, '로그아웃'),
@@ -953,10 +960,45 @@ async function start() {
   currentSub().then((s) => s && savePush(s)).catch(() => {});
 }
 
+let byPassword = false;
+$('loginModeBtn').onclick = () => {
+  byPassword = !byPassword;
+  $('loginCode').hidden = byPassword; $('loginPw').hidden = !byPassword;
+  $('loginHelp').textContent = byPassword ? '공용 비밀번호와 내 이름을 입력하세요.' : '내 이름과 직원코드를 입력하세요.';
+  $('loginModeBtn').textContent = byPassword ? '직원코드로 로그인' : '공용 비밀번호로 로그인';
+  $('loginErr').textContent = '';
+};
+const CODE_ERRORS = {
+  name_mismatch: '직원코드와 이름이 맞지 않아요.', locked: '여러 번 틀려서 잠겼어요. 5분 뒤에 다시 해보세요.',
+  slow_down: '시도가 너무 많아요. 10분 뒤에 다시 해보세요.',
+};
+/** 직원코드 + 이름 → 운동일지 앱과 같은 확인(gb_login) → 직원이면 타임트리 로그인을 받아 온다 */
+async function codeLogin(code, name) {
+  const { data, error } = await sb.rpc('gb_login', { p_num: code, p_name: name, p_pin: '' });
+  if (error && !/bad_credentials|name_mismatch|inactive/.test(error.message)) { $('loginErr').textContent = '연결에 실패했어요. 잠시 후 다시 해보세요.'; return; }
+  if (error || !data?.staff || !data.token) { $('loginErr').textContent = CODE_ERRORS[data?.error || error?.message] || '직원코드와 이름을 확인하세요.'; return; }
+  localStorage.setItem('cal.staffTok', data.token);
+  const r = await staffLogin(true);
+  if (!r?.ok || !r.access_token) { $('loginErr').textContent = '로그인하지 못했어요. 잠시 후 다시 해보세요.'; return; }
+  const set = await sb.auth.setSession({ access_token: r.access_token, refresh_token: r.refresh_token });
+  if (set.error) { $('loginErr').textContent = '로그인하지 못했어요. 잠시 후 다시 해보세요.'; return; }
+  store.set('viaStaff', true); store.set('name', r.name);
+  $('loginCode').value = '';
+  state.staff = true; state.name = r.name;
+  start();
+}
+
 $('loginForm').onsubmit = async (e) => {
   e.preventDefault();
   const name = $('loginName').value.trim();
   if (!name) { $('loginErr').textContent = '이름을 입력하세요.'; return; }
+  $('loginErr').textContent = '';
+  if (!byPassword) {
+    const code = $('loginCode').value.trim();
+    if (!code) { $('loginErr').textContent = '직원코드를 입력하세요.'; return; }
+    await codeLogin(code, name);
+    return;
+  }
   const { error } = await sb.auth.signInWithPassword({ email: SHARED_EMAIL, password: $('loginPw').value });
   if (error) { $('loginErr').textContent = '비밀번호를 확인하세요.'; return; }
   $('loginPw').value = '';
