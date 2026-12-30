@@ -55,22 +55,26 @@ function jrBal(b, long) {
   if (b.unpaid) { text += ' · 미결제'; tone = 'bad'; }
   return { text, tone, renew, check: !!(b.loose || b.unpaid) };
 }
-// ----- 학년: -2=5세 … 0=7세, 1~6=초, 7~9=중, 10~12=고 (서버가 해마다 3월에 자동으로 올려 준다) -----
+// ----- 학년: -2=5세 … 0=7세, 1~6=초, 7~9=중, 10~12=고 (한국 나이 기준, 서버가 해마다 1월 1일에 올려 준다) -----
 const JR_GRADES = [-2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const jrGradeName = (g) => (g == null ? '' : g <= 0 ? `${g + 7}세` : g <= 6 ? `초${g}` : g <= 9 ? `중${g - 6}` : g <= 12 ? `고${g - 9}` : '성인');
 const JR_BANDS = [['all', '전체'], ['pre', '유아'], ['e12', '초1·2'], ['e34', '초3·4'], ['e56', '초5·6'], ['mid', '중·고']];
 const JR_BAND_RANGE = { pre: [-2, 0], e12: [1, 2], e34: [3, 4], e56: [5, 6], mid: [7, 13] };
 const jrInBand = (g, band) => band === 'all' || (g != null && g >= JR_BAND_RANGE[band][0] && g <= JR_BAND_RANGE[band][1]);
 let jrGradeMap = new Map();
+// 회원관리에 생년월일이 있는 아이는 서버가 학년을 계산한다 (2026-12-30~, 손으로 바꿀 수 없음)
+let jrGradeAuto = new Set();
 async function jrGradeLoad() {
   const list = await jrCall('cal_jr_grades');
   jrGradeMap = new Map(list.map((x) => [x.kid, x.grade]));
+  jrGradeAuto = new Set(list.filter((x) => x.auto).map((x) => x.kid));
   return list;
 }
 const jrByGrade = (a, b) => (jrGradeMap.get(a.kid) ?? 99) - (jrGradeMap.get(b.kid) ?? 99);
 /** 아이들의 평균 학년 (아무도 안 적었으면 null) */
 const jrAvgGrade = (kids) => { const g = kids.map((k) => jrGradeMap.get(k.kid)).filter((x) => x != null); return g.length ? g.reduce((a, x) => a + x, 0) / g.length : null; };
 function jrGradeSelect(kid, value, done) {
+  if (jrGradeAuto.has(kid)) return h('span', { class: 'meta' }, `${jrGradeName(value)} · 회원관리 생년월일 기준`);
   const sel = h('select', { class: 'jr-grade-sel', 'aria-label': '학년' }, h('option', { value: '' }, '학년 선택'),
     JR_GRADES.map((g) => h('option', { value: g, selected: g === value }, jrGradeName(g))));
   sel.onchange = async () => {
@@ -90,7 +94,7 @@ function jrGradeSheet() {
     let list;
     try { list = await jrGradeLoad(); } catch { return; }
     const rows = list.filter((x) => x.active !== false).sort((a, b) => (a.grade ?? -99) - (b.grade ?? -99) || a.name.localeCompare(b.name));
-    body.replaceChildren(h('div', { class: 'meta' }, '한 번만 적으면 해마다 3월에 자동으로 올라가요. 안 적은 아이가 맨 위에 있어요.'),
+    body.replaceChildren(h('div', { class: 'meta' }, '회원관리에 생년월일이 있으면 학년이 자동으로 나와요(한국 나이 8살 = 초1). 없는 아이만 여기서 적으면 돼요(해마다 1월 1일에 자동으로 올라가요). 안 적은 아이가 맨 위에 있어요.'),
       ...rows.map((x) => h('div', { class: 'jr-row flat' }, h('div', { class: 'jr-who' }, jrNameBtn({ kid: x.kid, name: x.name })), jrGradeSelect(x.kid, x.grade))),
       rows.length ? '' : h('div', { class: 'empty' }, '아직 아이가 없어요'));
   }
