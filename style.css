@@ -363,3 +363,9 @@ html.embed #dow,html.embed .week>*{min-width:0}
   #app>header #coachBtn ~ .pill{padding:6px 8px;font-size:12px}
   #app>header #coachBtn ~ .icon{width:32px!important;height:32px!important}
 }
+
+/* 보기 전용: 고치는 버튼을 숨기고, 출석 표시는 눌린 것만 보여 준다 */
+html.ro .w,html.ro #addBtn,html.ro .jr-mkbtn,html.ro .jr-slot .jr-sh button,html.ro .jr-row>button.icon,html.ro .jr-pa,html.ro .jr-hold .link,html.ro .jr-bands .edit,html.ro .jr-card>.link{display:none!important}
+html.ro .jr-st,html.ro .jr-grade-sel{pointer-events:none}
+html.ro .jr-st button:not(.on){display:none}
+#roTag{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(8px + env(safe-area-inset-bottom));z-index:5;font-size:12px;background:#222;color:#fff;border-radius:999px;padding:4px 12px;opacity:.85;pointer-events:none}

@@ -1,12 +1,18 @@
 'use strict';
-const VERSION = '1.0.49';
+const VERSION = '1.0.50';
 // 공휴일(센터는 쉬지 않음, 표시만). 해마다 추가
 const HOLIDAYS = { '2026-01-01': '신정', '2026-02-16': '연휴', '2026-02-17': '설날', '2026-02-18': '연휴', '2026-03-01': '삼일절', '2026-03-02': '대체', '2026-05-01': '노동절', '2026-05-05': '어린이', '2026-05-24': '석탄일', '2026-05-25': '대체', '2026-06-03': '선거일', '2026-06-06': '현충일', '2026-07-17': '제헌절', '2026-08-15': '광복절', '2026-08-17': '대체', '2026-09-24': '연휴', '2026-09-25': '추석', '2026-09-26': '연휴', '2026-10-03': '개천절', '2026-10-05': '대체', '2026-10-09': '한글날', '2026-12-25': '성탄절', '2027-01-01': '신정', '2027-02-06': '연휴', '2027-02-07': '설날', '2027-02-08': '연휴', '2027-02-09': '대체', '2027-03-01': '삼일절', '2027-05-01': '노동절', '2027-05-03': '대체', '2027-05-05': '어린이', '2027-05-13': '석탄일', '2027-06-06': '현충일', '2027-07-17': '제헌절', '2027-07-19': '대체', '2027-08-15': '광복절', '2027-08-16': '대체', '2027-09-14': '연휴', '2027-09-15': '추석', '2027-09-16': '연휴', '2027-10-03': '개천절', '2027-10-04': '대체', '2027-10-09': '한글날', '2027-10-11': '대체', '2027-12-25': '성탄절', '2027-12-27': '대체', '2028-01-01': '신정', '2028-01-26': '연휴', '2028-01-27': '설날', '2028-01-28': '연휴', '2028-03-01': '삼일절', '2028-04-12': '선거일', '2028-05-01': '노동절', '2028-05-02': '석탄일', '2028-05-05': '어린이', '2028-06-06': '현충일', '2028-07-17': '제헌절', '2028-08-15': '광복절', '2028-10-02': '연휴', '2028-10-03': '추석', '2028-10-04': '연휴', '2028-10-05': '대체', '2028-10-09': '한글날', '2028-12-25': '성탄절', '2029-01-01': '신정', '2029-02-12': '연휴', '2029-02-13': '설날', '2029-02-14': '연휴', '2029-03-01': '삼일절', '2029-05-01': '노동절', '2029-05-05': '어린이', '2029-05-07': '대체', '2029-05-20': '석탄일', '2029-05-21': '대체', '2029-06-06': '현충일', '2029-07-17': '제헌절', '2029-08-15': '광복절', '2029-09-21': '연휴', '2029-09-22': '추석', '2029-09-23': '연휴', '2029-09-24': '대체', '2029-10-03': '개천절', '2029-10-09': '한글날', '2029-12-25': '성탄절', '2030-01-01': '신정', '2030-02-02': '연휴', '2030-02-03': '설날', '2030-02-04': '연휴', '2030-02-05': '대체', '2030-03-01': '삼일절', '2030-05-01': '노동절', '2030-05-05': '어린이', '2030-05-06': '대체', '2030-05-09': '석탄일', '2030-06-06': '현충일', '2030-07-17': '제헌절', '2030-08-15': '광복절', '2030-09-11': '연휴', '2030-09-12': '추석', '2030-09-13': '연휴', '2030-10-03': '개천절', '2030-10-09': '한글날', '2030-12-25': '성탄절' };
 const SHARED_EMAIL = 'timetree@oncle.local';
 const ADMIN_EMAIL = 'admin@oncle.local'; // 2026-12-26 그랩온 통합: 관리자 계정 grabon → admin
 const SB_URL = 'https://iknidqosbmqzgkhfaktc.supabase.co';
 const SB_KEY = 'sb_publishable_lFAVbxnln3D2qTNpYEObPw_IrMj1dfo';
-const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { storageKey: 'grabon-calendar-auth' } });
+// 센터 PC 회원관리 프로그램 안에서 연 화면(?host=pc): 로그인은 PC 프로그램이 넘겨 주고, 다른 로그인과 섞이지 않게 따로 저장한다
+const PC = window.parent !== window && new URLSearchParams(location.search).get('host') === 'pc';
+const PC_ORIGINS = ['http://tauri.localhost', 'https://tauri.localhost', 'tauri://localhost', 'http://localhost:1420'];
+// 보기 전용 적용 여부. 켜면 고칠 권한(cal_me().can_write)이 없는 로그인은 보기만 한다
+const LOCK_VIEW = false;
+let RO = false;
+const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { storageKey: PC ? 'grabon-calendar-pc' : 'grabon-calendar-auth' } });
 
 // ---------- 직원 로그인 (그랩온 운동일지 앱) ----------
 // 운동일지 앱에 직원코드로 로그인한 직원은 공용 비밀번호 없이 바로 들어온다.
@@ -302,7 +308,7 @@ function openDay(day) {
     el.replaceChildren(
       jrDayRow(day), // 그날 주니어 수업 (junior.js)
       ...(list.length ? list.map((e) => eventItem(e, () => (WIDE() ? closeThen(() => openEvent(e.id)) : openEvent(e.id)))) : [h('div', { class: 'empty' }, '일정이 없어요')]),
-      h('button', { class: 'primary wide', onclick: () => openForm(null, day) }, '＋ 일정 추가'));
+      h('button', { class: 'primary wide w', onclick: () => openForm(null, day) }, '＋ 일정 추가'));
   };
   const s = openSheet({ title: fmtDay(day), body: [], refresh: () => fill(s.body) });
   fill(s.body);
@@ -357,7 +363,7 @@ async function openEvent(id) {
     if (paths.length) for (const u of check(await sb.storage.from('cal-photos').createSignedUrls(paths, 3600))) urls[u.path] = u.signedUrl;
     comments.replaceChildren(...rows.map((c) => h('div', { class: 'cm' },
       h('header', {}, h('b', {}, c.author), h('span', {}, fmtStamp(c.created_at)),
-        c.device === device ? h('button', { onclick: async () => {
+        c.device === device ? h('button', { class: 'w', onclick: async () => {
           if (!confirm('이 댓글을 삭제할까요?')) return;
           check(await sb.from('cal_comments').update({ deleted_at: new Date().toISOString() }).eq('id', c.id));
           await drawComments(); load();
@@ -379,7 +385,7 @@ async function openEvent(id) {
       e.remind_min !== null ? h('div', { class: 'meta' }, '⏰ ' + (remind ? remind[1] : e.remind_min + '분 전')) : '',
       e.memo ? h('div', { class: 'meta' }, linkify(e.memo)) : '',
       h('div', { class: 'by' }, `${e.author} 작성` + (e.updated_by && e.updated_by !== e.author ? ` · ${e.updated_by} 수정` : '')));
-    info.firstChild.after(h('div', { class: 'acts' },
+    info.firstChild.after(h('div', { class: 'acts w' },
       h('button', { onclick: () => startPick(e, 'move') }, '📅 옮기기'),
       h('button', { onclick: () => startPick(e, 'copy') }, '📄 복사')));
     await drawComments();
@@ -387,10 +393,10 @@ async function openEvent(id) {
 
   const s = openSheet({
     title: '일정', tall: true, side: WIDE(), body: [info, comments], refresh: () => draw(),
-    footer: h('div', { class: 'composer' }, photoBtn, file, text, send),
+    footer: h('div', { class: 'composer w' }, photoBtn, file, text, send),
     actions: [
-      h('button', { onclick: () => current && !current.deleted_at && openForm(current) }, '수정'),
-      h('button', { style: 'color:#e5484d', onclick: async () => {
+      h('button', { class: 'w', onclick: () => current && !current.deleted_at && openForm(current) }, '수정'),
+      h('button', { class: 'w', style: 'color:#e5484d', onclick: async () => {
         if (!current || current.deleted_at || !confirm(`'${current.title}' 일정을 삭제할까요?`)) return;
         check(await sb.from('cal_events').update({ deleted_at: new Date().toISOString(), updated_by: state.name, device }).eq('id', id));
         state.events = state.events.filter((x) => x.id !== id); render();
@@ -496,7 +502,7 @@ function moreHit(x, y, cell) {
   return [...cell.closest('.week').querySelectorAll('.more')].some((m) => { const r = m.getBoundingClientRect(); return x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 2; });
 }
 function liftDrag() {
-  if (!drag || drag.on) return;
+  if (RO || !drag || drag.on) return;
   drag.on = true;
   navigator.vibrate?.(25);
   document.querySelectorAll(`.bar[data-id="${drag.event.id}"]`).forEach((b) => b.classList.add('lifted')); // 잡은 일정은 투명하게
@@ -591,9 +597,9 @@ const centers = () => (MERGED() ? [['GRABON', '그랩온']] : SPLIT);
 function openSheets(first) {
   let center = MERGED() ? 'GRABON' : first, limit = 6, seq = 0;
   const tabs = h('div', { class: 'seg' });
-  const note = h('input', { placeholder: '제목 (예: 12월 2주차)', maxLength: 100 });
+  const note = h('input', { class: 'w', placeholder: '제목 (예: 12월 2주차)', maxLength: 100 });
   const file = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
-  const upload = h('button', { class: 'primary wide', onclick: () => file.click() }, '📷 출석부 사진 올리기');
+  const upload = h('button', { class: 'primary wide w', onclick: () => file.click() }, '📷 출석부 사진 올리기');
   const list = h('div');
 
   file.onchange = async () => {
@@ -631,7 +637,7 @@ function openSheets(first) {
     list.replaceChildren(
       ...(shown.length ? shown.map((r) => h('div', { class: 'att' },
         h('header', {}, h('b', {}, r.note || '주니어 출석부'), h('span', {}, `${r.created_at.slice(2, 10).replaceAll('-', '.')} ${r.author}`),
-          h('button', { onclick: async () => {
+          h('button', { class: 'w', onclick: async () => {
             if (!confirm('이 출석부 사진을 지울까요?')) return;
             check(await sb.from('cal_sheets').update({ deleted_at: new Date().toISOString() }).eq('id', r.id));
             draw();
@@ -654,6 +660,7 @@ function openViewer(src) {
 
 // ---------- 일정 작성/수정 ----------
 function openForm(ev, day) {
+  if (RO) return;
   const base = ev || { title: '', start_date: day || today(), end_date: day || today(), start_time: null, end_time: null, color: store.get('color', 0), location: '', memo: '', remind_min: null };
   let color = base.color;
   const title = h('input', { placeholder: '제목', value: base.title, maxLength: 200 });
@@ -867,8 +874,8 @@ async function openMenu() {
         pushSupported() ? prefBoxes : h('div', { class: 'meta' }, '사파리 화면에서는 켤 수 없어요. [공유 → 홈 화면에 추가] 후 새 아이콘으로 열면 켤 수 있어요. (위 칸을 누르면 순서가 나와요)')),
       stepper('일정 글씨 크기 (달력을 두 손가락으로 벌리거나 모아도 돼요)', 'zoom', 100, 60, 160, 5, '%'),
       stepper('위쪽 여백 (맨 위 년월이 잘려 안 보일 때 늘리세요)', 'top', 0, 0, 120, 10, 'px'),
-      h('div', { class: 'field' }, h('label', {}, '색상 이름 (모든 직원에게 공통)'), labelInputs),
-      state.staff && !ownToken()
+      h('div', { class: 'field w' }, h('label', {}, '색상 이름 (모든 직원에게 공통)'), labelInputs),
+      PC ? '' : state.staff && !ownToken()
         ? h('div', { class: 'meta' }, '운동일지 앱에 직원코드로 로그인되어 있어요. 로그아웃은 운동일지 앱에서 하면 여기도 함께 풀려요.')
         : h('button', { class: 'pill', onclick: async () => {
           if (!confirm('로그아웃할까요?')) return;
@@ -944,6 +951,12 @@ async function start() {
   started = true;
   $('login').hidden = true; $('app').hidden = false;
   state.month = today().slice(0, 7);
+  if (LOCK_VIEW) {
+    const me = (await sb.rpc('cal_me').then((r) => r.data, () => null));
+    RO = !!me && !me.can_write;
+    document.documentElement.classList.toggle('ro', RO);
+    if (RO && !$('roTag')) $('app').append(h('span', { id: 'roTag' }, '보기 전용'));
+  }
   render();
   await load();
   sb.channel('cal')
@@ -959,9 +972,9 @@ async function start() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'cal_jr_holds' }, scheduleReload)
     .subscribe();
   const deep = location.href;
-  history.replaceState({ depth: 0 }, '', location.pathname);
+  history.replaceState({ depth: 0 }, '', location.pathname + (PC ? '?host=pc' : ''));
   openFromUrl(deep);
-  currentSub().then((s) => s && savePush(s)).catch(() => {});
+  if (!PC) currentSub().then((s) => s && savePush(s)).catch(() => {});
 }
 
 let byPassword = false;
@@ -992,8 +1005,29 @@ async function codeLogin(code, name) {
   start();
 }
 
+// 관리자 로그인: 아이디 admin + 관리자 비밀번호 → 모든 권한
+let asAdmin = false;
+$('adminBtn').onclick = () => {
+  asAdmin = !asAdmin;
+  $('loginName').hidden = asAdmin; $('loginName').required = !asAdmin; $('loginModeBtn').hidden = asAdmin; $('setPwBtn').hidden = asAdmin;
+  $('loginCode').hidden = asAdmin || byPassword; $('loginPw').hidden = !asAdmin && !byPassword;
+  $('loginPw').placeholder = asAdmin ? '관리자(admin) 비밀번호' : '공용 비밀번호'; $('loginPw').value = '';
+  $('loginHelp').textContent = asAdmin ? '관리자 비밀번호를 입력하세요.' : byPassword ? '공용 비밀번호와 내 이름을 입력하세요.' : '내 이름과 직원코드를 입력하세요.';
+  $('adminBtn').textContent = asAdmin ? '직원 로그인으로 돌아가기' : '관리자 로그인';
+  $('loginErr').textContent = '';
+};
+
 $('loginForm').onsubmit = async (e) => {
   e.preventDefault();
+  if (asAdmin) {
+    const { error } = await sb.auth.signInWithPassword({ email: ADMIN_EMAIL, password: $('loginPw').value });
+    if (error) { $('loginErr').textContent = '비밀번호를 확인하세요.'; return; }
+    $('loginPw').value = '';
+    store.set('viaStaff', false);
+    state.staff = true; state.name = '관리자';
+    start();
+    return;
+  }
   const name = $('loginName').value.trim();
   if (!name) { $('loginErr').textContent = '이름을 입력하세요.'; return; }
   $('loginErr').textContent = '';
@@ -1081,7 +1115,7 @@ let leaving = false;
 let staffCheckedAt = Date.now();
 /** 직원코드로 들어온 기기: 운동일지 앱에서 로그아웃했거나 직원에서 빠졌으면 여기서도 로그아웃 */
 async function recheckStaff() {
-  if (!store.get('viaStaff', false)) return;
+  if (PC || !store.get('viaStaff', false)) return;
   if (gbToken() && Date.now() - staffCheckedAt < 30 * 60000) return;
   staffCheckedAt = Date.now();
   const r = await staffLogin(false);
@@ -1094,11 +1128,28 @@ async function recheckStaff() {
 }
 // 공용 계정 로그인이 끊기면(비밀번호 교체 등) 직원은 운동일지 로그인으로 바로 다시 들어온다
 sb.auth.onAuthStateChange((event) => {
-  if (event === 'SIGNED_OUT' && started && !leaving && gbToken()) { leaving = true; location.reload(); }
+  if (!PC && event === 'SIGNED_OUT' && started && !leaving && gbToken()) { leaving = true; location.reload(); }
 });
 
+/** PC 프로그램 안: 준비됐다고 알리고, 넘겨 받은 로그인으로 시작한다 */
+function bootPc() {
+  window.addEventListener('message', async (e) => {
+    if (e.source !== window.parent || !PC_ORIGINS.includes(e.origin)) return;
+    if (e.data?.type === 'grabon-signout') { leaving = true; await sb.auth.signOut({ scope: 'local' }); location.reload(); return; }
+    if (e.data?.type !== 'grabon-handoff' || started) return;
+    const set = await sb.auth.setSession({ access_token: e.data.access_token, refresh_token: e.data.refresh_token });
+    const me = set.error ? null : (await sb.rpc('cal_me')).data;
+    if (!me?.can_read) { toast('타임트리를 열 권한이 없어요'); return; }
+    state.staff = true; state.name = e.data.login === 'admin' ? '관리자' : '센터 PC';
+    start();
+  });
+  window.parent.postMessage({ type: 'grabon-ready' }, '*');
+}
+
 async function boot() {
+  if (PC) { bootPc(); return; }
   const { data } = await sb.auth.getSession();
+  if (data.session?.user.email === ADMIN_EMAIL) { state.staff = true; state.name = '관리자'; start(); return; }
   let has = !!(data.session && data.session.user.email === SHARED_EMAIL);
   const viaStaff = store.get('viaStaff', false);
   const r = gbToken() || viaStaff ? await staffLogin(!has) : { ok: false };

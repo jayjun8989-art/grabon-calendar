@@ -20,7 +20,8 @@ function jrMarkDayPresent(slots) {
 }
 /** 저장이 안 됐으면 반드시 알림창으로 알린다 (잠깐 뜨는 안내는 놓치기 쉽다) */
 async function jrCall(fn, args) {
-  const write = !/_(board|makeups|week|kids|kid|balances|grades)$/.test(fn);
+  const write = !/_(board|makeups|week|kids|kid|balances|grades|counts|search)$/.test(fn);
+  if (write && RO) { toast('보기 전용이에요. 등록·수정은 센터 PC 회원관리에서 해요'); throw new Error('read-only'); }
   let res;
   try { res = await sb.rpc(fn, args || {}); } catch (e) { res = { error: { message: String(e) } }; }
   if (res.error) {
@@ -83,6 +84,7 @@ function jrGradeSelect(kid, value, done) {
 }
 /** 학년 한꺼번에 적기 */
 function jrGradeSheet() {
+  if (RO) return;
   const body = h('div');
   async function draw() {
     let list;
@@ -301,6 +303,7 @@ function jrKidRow(day, s, k, now, redraw, bal, title) {
 
 // ----- 보강 잡기: 앞으로 2주 수업을 한 번에 보여 주고 하나를 누른다 -----
 function jrMakeupPick(src) {
+  if (RO) return;
   const box = h('div');
   let from = null, to = null, seq = 0, busy = false;
   const pick = async (day, s) => {
@@ -338,13 +341,13 @@ async function jrMakeupView(redraw) {
   const m = await jrCall('cal_jr_makeups');
   const sec = (title, rows, empty) => h('div', { class: 'jr-sec' }, h('h3', {}, title, rows.length ? h('span', {}, ' ' + rows.length) : ''),
     rows.length ? rows : h('div', { class: 'empty small' }, empty));
-  const pickBtn = (x) => h('button', { class: 'pill red', onclick: () => jrMakeupPick({ kid: x.kid, name: x.name, day: x.day, slot: x.slot, time: x.time }) }, '보강 잡기');
+  const pickBtn = (x) => h('button', { class: 'pill red w', onclick: () => jrMakeupPick({ kid: x.kid, name: x.name, day: x.day, slot: x.slot, time: x.time }) }, '보강 잡기');
   const who = (x, line) => h('div', { class: 'jr-who' }, h('button', { class: 'jr-name', onclick: () => jrKidSheet(x.kid) }, x.name), h('small', {}, line));
   const owed = m.owed.map((x) => h('div', { class: 'jr-row' },
     who(x, `${jrMd(x.day)} (${jrDow(x.day)}) ${x.time} · ${x.status === 'closed' ? '휴강' : '취소'}` + (x.note && x.note !== '휴강' ? ' · ' + x.note : '')), pickBtn(x)));
   const planned = m.planned.map((x) => h('div', { class: 'jr-row' },
     who(x, `${jrMd(x.day)} (${jrDow(x.day)}) ${x.time} 보강` + (x.for ? ` · ${jrMd(x.for.day)} ${x.for.time} 대신` : '')),
-    x.status ? h('em', { class: 'st st-' + x.status }, JR_ST[x.status]) : h('button', { class: 'link', onclick: async () => {
+    x.status ? h('em', { class: 'st st-' + x.status }, JR_ST[x.status]) : h('button', { class: 'link w', onclick: async () => {
       if (!confirm(`${x.name} ${jrMd(x.day)} ${x.time} 보강을 뺄까요?\n빠진 수업은 다시 '보강 잡아야 할 아이'로 가요.`)) return;
       try { await jrCall('cal_jr_extra', { p_day: x.day, p_slot: x.slot, p_kid: x.kid, p_on: false, p_by: state.name }); } catch { return; }
       redraw();
@@ -366,7 +369,7 @@ async function jrTableView() {
   let band = 'all';
   const kidsAll = new Set(w.slots.flatMap((s) => s.kids.map((k) => k.kid)));
   const body = h('div');
-  const draw = () => body.replaceChildren(jrTableMode === 'grid' ? jrWeekGrid(w.slots, jrSlotEdit, w.ref === w.today ? new Date(w.today + 'T12:00').getDay() : -1, band, onMove) : jrWeekList(w.slots, band));
+  const draw = () => body.replaceChildren(jrTableMode === 'grid' ? jrWeekGrid(w.slots, jrSlotEdit, w.ref === w.today ? new Date(w.today + 'T12:00').getDay() : -1, band, RO ? undefined : onMove) : jrWeekList(w.slots, band));
   const reload = async () => {
     try { [w, bals] = await Promise.all([jrCall('cal_jr_week'), jrCall('cal_jr_balances').catch(() => bals)]); } catch { return; }
     draw();
@@ -399,9 +402,9 @@ async function jrTableView() {
   return h('div', {},
     seg,
     bands,
-    h('div', { class: 'meta' }, `${fmtDay(w.ref)} 기준 · 수업 ${w.slots.length}개 · 아이 ${kidsAll.size}명 · 수업을 누르면 고치고, 이름을 꾹 눌러 끌면 다른 수업으로 옮겨요\n고치면 ${w.ref === w.today ? '오늘' : fmtDay(w.ref)}부터 적용되고, 지난 출석 기록은 그대로 남아요.`),
+    h('div', { class: 'meta' }, `${fmtDay(w.ref)} 기준 · 수업 ${w.slots.length}개 · 아이 ${kidsAll.size}명 · ${RO ? '보기 전용이에요' : `수업을 누르면 고치고, 이름을 꾹 눌러 끌면 다른 수업으로 옮겨요\n고치면 ${w.ref === w.today ? '오늘' : fmtDay(w.ref)}부터 적용되고, 지난 출석 기록은 그대로 남아요.`}`),
     body,
-    h('button', { class: 'primary wide', onclick: () => jrSlotEdit(null) }, '＋ 수업 추가'));
+    h('button', { class: 'primary wide w', onclick: () => jrSlotEdit(null) }, '＋ 수업 추가'));
 }
 /** 일주일 표: 가로 요일, 세로 시각, 칸마다 아이 이름 */
 function jrWeekGrid(slots, onPick, todayDow, band = 'all', onMove) {
@@ -514,6 +517,7 @@ function jrWeekList(slots, band = 'all') {
 }
 
 function jrSlotEdit(slot) {
+  if (RO) return;
   let cur = slot || { id: null, dow: 6, time: '11:00', minutes: 60, kind: 'group', coaches: 1, memo: '' };
   let kind = cur.kind;
   const dow = h('select', {}, JR_DOWS.map((d) => h('option', { value: d, selected: d === Number(cur.dow) }, DOW[d] + '요일')));
@@ -608,6 +612,7 @@ function jrKidPick(title, onPick, near = null) {
 
 /** 타임트리 아이 ↔ 회원관리 회원 연결 (출석하면 그 회원 회원권에서 빠진다) */
 function jrLinkSheet(kid, name, cur) {
+  if (RO) return;
   const q = h('input', { type: 'search', placeholder: '회원 이름 또는 회원번호', value: name.replace(/\s+/g, ''), enterkeyhint: 'search' });
   const out = h('div');
   let timer, seq = 0, busy = false;
@@ -658,7 +663,7 @@ async function jrPassView() {
   const open = (b, cls, label) => h('button', { class: 'pill ' + cls, onclick: () => jrKidSheet(b.kid) }, label);
   all.append(
     h('div', { class: 'meta' }, '남은 횟수·마감일은 회원관리 프로그램 숫자예요. 출석 1번 = 1회 (같은 날 두 번 와도 1회), 결석·취소·휴강은 안 빠져요.\n등록·재등록·정지는 회원관리 프로그램(노트북·폰 관리 앱)에서 해요.'),
-    sec('확인 필요 (회원관리 연결 안 됨 · 못 뺀 출석)', check.map((b) => row(b, b.x.unlinked ? h('button', { class: 'pill red', onclick: () => jrLinkSheet(b.kid, b.name) }, '연결') : open(b, 'red', '확인')))),
+    sec('확인 필요 (회원관리 연결 안 됨 · 못 뺀 출석)', check.map((b) => row(b, b.x.unlinked ? h('button', { class: 'pill red w', onclick: () => jrLinkSheet(b.kid, b.name) }, '연결') : open(b, 'red', '확인')))),
     sec('재등록 필요 (회원관리에서 등록)', renew.map((b) => row(b, open(b, 'red', '보기')))),
     sec('이용 중', ok.map((b) => row(b, open(b, '', '보기')))));
   const norm = (v) => v.normalize('NFC').replace(/\s+/g, '').toLowerCase();
@@ -712,7 +717,7 @@ function jrKidSheet(kid) {
           h('button', { class: 'link', onclick: () => jrLinkSheet(k.kid, k.name, M) }, '연결 바꾸기'))
         : h('div', { class: 'jr-warn' }, h('b', {}, '회원관리 회원과 연결 안 됨'),
           h('div', {}, '연결 전에는 출석을 눌러도 회원관리 횟수가 빠지지 않아요.'),
-          h('div', {}, h('button', { class: 'pill', onclick: () => jrLinkSheet(k.kid, k.name) }, '회원관리 회원 연결'))),
+          h('div', {}, h('button', { class: 'pill w', onclick: () => jrLinkSheet(k.kid, k.name) }, '회원관리 회원 연결'))),
       ...[...L.passes].reverse().map((p) => jrPassCard(k, p, draw)),
       h('div', { class: 'jr-sec' }, h('h3', {}, '출석 기록 (최근 1년)'),
         recent.length ? recent.map((m) => h('div', { class: 'jr-row flat' },
@@ -723,7 +728,7 @@ function jrKidSheet(kid) {
           : h('div', { class: 'empty small' }, '아직 기록이 없어요')),
       h('details', { class: 'jr-log' }, h('summary', {}, '바뀐 내역 (누가 · 언제)'),
         k.log.map(jrLogLine).filter(Boolean).map(([t, g]) => h('div', {}, h('b', {}, t), h('small', {}, `${fmtStamp(g.at)} ${g.by || ''}`)))),
-      h('button', { class: 'pill wide', onclick: async () => {
+      h('button', { class: 'pill wide w', onclick: async () => {
         const name = prompt('이름', k.name);
         if (name === null || !name.trim()) return;
         const memo = prompt('메모 (보호자 연락처·특이사항 등, 비워도 돼요)', k.memo || '');
@@ -851,6 +856,7 @@ function jrMonthsEnd(start, n) {
 
 // ----- 등록·결제 입력 -----
 async function jrPassForm(kid, pass) {
+  if (RO) return;
   let k;
   try { k = await jrCall('cal_jr_kid', { p_kid: kid }); } catch { return; }
   const key = crypto.randomUUID(); // 같은 저장이 두 번 가도 한 번만 들어간다
@@ -914,6 +920,7 @@ async function jrPassForm(kid, pass) {
 
 // ----- 연기: 쉬는 날수만큼 끝나는 날이 늘어난다 -----
 async function jrHoldForm(kid) {
+  if (RO) return;
   let k;
   try { k = await jrCall('cal_jr_kid', { p_kid: kid }); } catch { return; }
   const list = k.ledger.passes.filter((p) => p.state !== 'closed');
@@ -952,6 +959,7 @@ async function jrHoldForm(kid) {
 
 // ----- 환불·중도 종료 (기록만) -----
 function jrCloseForm(k, p) {
+  if (RO) return;
   const day = h('input', { type: 'date', value: k.today, max: k.today });
   const money = jrMoney(p.paid_on ? null : 0);
   const why = h('input', { maxLength: 60, placeholder: '이유 (선택)' });
