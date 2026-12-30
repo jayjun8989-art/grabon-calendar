@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.50';
+const VERSION = '1.0.51';
 // 공휴일(센터는 쉬지 않음, 표시만). 해마다 추가
 const HOLIDAYS = { '2026-01-01': '신정', '2026-02-16': '연휴', '2026-02-17': '설날', '2026-02-18': '연휴', '2026-03-01': '삼일절', '2026-03-02': '대체', '2026-05-01': '노동절', '2026-05-05': '어린이', '2026-05-24': '석탄일', '2026-05-25': '대체', '2026-06-03': '선거일', '2026-06-06': '현충일', '2026-07-17': '제헌절', '2026-08-15': '광복절', '2026-08-17': '대체', '2026-09-24': '연휴', '2026-09-25': '추석', '2026-09-26': '연휴', '2026-10-03': '개천절', '2026-10-05': '대체', '2026-10-09': '한글날', '2026-12-25': '성탄절', '2027-01-01': '신정', '2027-02-06': '연휴', '2027-02-07': '설날', '2027-02-08': '연휴', '2027-02-09': '대체', '2027-03-01': '삼일절', '2027-05-01': '노동절', '2027-05-03': '대체', '2027-05-05': '어린이', '2027-05-13': '석탄일', '2027-06-06': '현충일', '2027-07-17': '제헌절', '2027-07-19': '대체', '2027-08-15': '광복절', '2027-08-16': '대체', '2027-09-14': '연휴', '2027-09-15': '추석', '2027-09-16': '연휴', '2027-10-03': '개천절', '2027-10-04': '대체', '2027-10-09': '한글날', '2027-10-11': '대체', '2027-12-25': '성탄절', '2027-12-27': '대체', '2028-01-01': '신정', '2028-01-26': '연휴', '2028-01-27': '설날', '2028-01-28': '연휴', '2028-03-01': '삼일절', '2028-04-12': '선거일', '2028-05-01': '노동절', '2028-05-02': '석탄일', '2028-05-05': '어린이', '2028-06-06': '현충일', '2028-07-17': '제헌절', '2028-08-15': '광복절', '2028-10-02': '연휴', '2028-10-03': '추석', '2028-10-04': '연휴', '2028-10-05': '대체', '2028-10-09': '한글날', '2028-12-25': '성탄절', '2029-01-01': '신정', '2029-02-12': '연휴', '2029-02-13': '설날', '2029-02-14': '연휴', '2029-03-01': '삼일절', '2029-05-01': '노동절', '2029-05-05': '어린이', '2029-05-07': '대체', '2029-05-20': '석탄일', '2029-05-21': '대체', '2029-06-06': '현충일', '2029-07-17': '제헌절', '2029-08-15': '광복절', '2029-09-21': '연휴', '2029-09-22': '추석', '2029-09-23': '연휴', '2029-09-24': '대체', '2029-10-03': '개천절', '2029-10-09': '한글날', '2029-12-25': '성탄절', '2030-01-01': '신정', '2030-02-02': '연휴', '2030-02-03': '설날', '2030-02-04': '연휴', '2030-02-05': '대체', '2030-03-01': '삼일절', '2030-05-01': '노동절', '2030-05-05': '어린이', '2030-05-06': '대체', '2030-05-09': '석탄일', '2030-06-06': '현충일', '2030-07-17': '제헌절', '2030-08-15': '광복절', '2030-09-11': '연휴', '2030-09-12': '추석', '2030-09-13': '연휴', '2030-10-03': '개천절', '2030-10-09': '한글날', '2030-12-25': '성탄절' };
 const SHARED_EMAIL = 'timetree@oncle.local';
@@ -1131,19 +1131,29 @@ sb.auth.onAuthStateChange((event) => {
   if (!PC && event === 'SIGNED_OUT' && started && !leaving && gbToken()) { leaving = true; location.reload(); }
 });
 
-/** PC 프로그램 안: 준비됐다고 알리고, 넘겨 받은 로그인으로 시작한다 */
-function bootPc() {
+/** PC 프로그램 안: 지금 로그인한 아이디를 알리고(PC 가 같으면 새 로그인을 만들지 않는다), 넘겨 받은 로그인으로 시작한다 */
+const pcLogin = (session) => { const id = String(session?.user?.email || '').split('@')[0]; return id === 'admin' || id === 'staff' ? id : null; };
+const pcReady = (login) => window.parent.postMessage({ type: 'grabon-ready', login }, '*');
+const pcStart = (login) => { state.staff = true; state.name = login === 'admin' ? '관리자' : '센터 PC'; start(); };
+let pcLost = false; // 로그인이 만료돼 다시 받아야 함
+async function bootPc() {
   window.addEventListener('message', async (e) => {
     if (e.source !== window.parent || !PC_ORIGINS.includes(e.origin)) return;
     if (e.data?.type === 'grabon-signout') { leaving = true; await sb.auth.signOut({ scope: 'local' }); location.reload(); return; }
-    if (e.data?.type !== 'grabon-handoff' || started) return;
+    if (e.data?.type !== 'grabon-handoff') return;
     const set = await sb.auth.setSession({ access_token: e.data.access_token, refresh_token: e.data.refresh_token });
     const me = set.error ? null : (await sb.rpc('cal_me')).data;
     if (!me?.can_read) { toast('타임트리를 열 권한이 없어요'); return; }
-    state.staff = true; state.name = e.data.login === 'admin' ? '관리자' : '센터 PC';
-    start();
+    if (started) { location.reload(); return; } // 다른 아이디로 바뀌었거나 다시 받은 로그인: 새로 시작
+    pcStart(e.data.login);
   });
-  window.parent.postMessage({ type: 'grabon-ready' }, '*');
+  sb.auth.onAuthStateChange((event) => {
+    if (event === 'SIGNED_OUT' && started && !leaving && !pcLost) { pcLost = true; pcReady(null); }
+  });
+  const { data } = await sb.auth.getSession();
+  const login = pcLogin(data.session);
+  if (login) pcStart(login);
+  pcReady(login);
 }
 
 async function boot() {
