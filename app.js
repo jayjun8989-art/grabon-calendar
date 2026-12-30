@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.51';
+const VERSION = '1.0.52';
 // 공휴일(센터는 쉬지 않음, 표시만). 해마다 추가
 const HOLIDAYS = { '2026-01-01': '신정', '2026-02-16': '연휴', '2026-02-17': '설날', '2026-02-18': '연휴', '2026-03-01': '삼일절', '2026-03-02': '대체', '2026-05-01': '노동절', '2026-05-05': '어린이', '2026-05-24': '석탄일', '2026-05-25': '대체', '2026-06-03': '선거일', '2026-06-06': '현충일', '2026-07-17': '제헌절', '2026-08-15': '광복절', '2026-08-17': '대체', '2026-09-24': '연휴', '2026-09-25': '추석', '2026-09-26': '연휴', '2026-10-03': '개천절', '2026-10-05': '대체', '2026-10-09': '한글날', '2026-12-25': '성탄절', '2027-01-01': '신정', '2027-02-06': '연휴', '2027-02-07': '설날', '2027-02-08': '연휴', '2027-02-09': '대체', '2027-03-01': '삼일절', '2027-05-01': '노동절', '2027-05-03': '대체', '2027-05-05': '어린이', '2027-05-13': '석탄일', '2027-06-06': '현충일', '2027-07-17': '제헌절', '2027-07-19': '대체', '2027-08-15': '광복절', '2027-08-16': '대체', '2027-09-14': '연휴', '2027-09-15': '추석', '2027-09-16': '연휴', '2027-10-03': '개천절', '2027-10-04': '대체', '2027-10-09': '한글날', '2027-10-11': '대체', '2027-12-25': '성탄절', '2027-12-27': '대체', '2028-01-01': '신정', '2028-01-26': '연휴', '2028-01-27': '설날', '2028-01-28': '연휴', '2028-03-01': '삼일절', '2028-04-12': '선거일', '2028-05-01': '노동절', '2028-05-02': '석탄일', '2028-05-05': '어린이', '2028-06-06': '현충일', '2028-07-17': '제헌절', '2028-08-15': '광복절', '2028-10-02': '연휴', '2028-10-03': '추석', '2028-10-04': '연휴', '2028-10-05': '대체', '2028-10-09': '한글날', '2028-12-25': '성탄절', '2029-01-01': '신정', '2029-02-12': '연휴', '2029-02-13': '설날', '2029-02-14': '연휴', '2029-03-01': '삼일절', '2029-05-01': '노동절', '2029-05-05': '어린이', '2029-05-07': '대체', '2029-05-20': '석탄일', '2029-05-21': '대체', '2029-06-06': '현충일', '2029-07-17': '제헌절', '2029-08-15': '광복절', '2029-09-21': '연휴', '2029-09-22': '추석', '2029-09-23': '연휴', '2029-09-24': '대체', '2029-10-03': '개천절', '2029-10-09': '한글날', '2029-12-25': '성탄절', '2030-01-01': '신정', '2030-02-02': '연휴', '2030-02-03': '설날', '2030-02-04': '연휴', '2030-02-05': '대체', '2030-03-01': '삼일절', '2030-05-01': '노동절', '2030-05-05': '어린이', '2030-05-06': '대체', '2030-05-09': '석탄일', '2030-06-06': '현충일', '2030-07-17': '제헌절', '2030-08-15': '광복절', '2030-09-11': '연휴', '2030-09-12': '추석', '2030-09-13': '연휴', '2030-10-03': '개천절', '2030-10-09': '한글날', '2030-12-25': '성탄절' };
 const SHARED_EMAIL = 'timetree@oncle.local';
@@ -7,12 +7,24 @@ const ADMIN_EMAIL = 'admin@oncle.local'; // 2026-12-26 그랩온 통합: 관리�
 const SB_URL = 'https://iknidqosbmqzgkhfaktc.supabase.co';
 const SB_KEY = 'sb_publishable_lFAVbxnln3D2qTNpYEObPw_IrMj1dfo';
 // 센터 PC 회원관리 프로그램 안에서 연 화면(?host=pc): 로그인은 PC 프로그램이 넘겨 주고, 다른 로그인과 섞이지 않게 따로 저장한다
-const PC = window.parent !== window && new URLSearchParams(location.search).get('host') === 'pc';
+const HOST = new URLSearchParams(location.search).get('host');
+const PC = window.parent !== window && HOST === 'pc';
+// 센터 PC 회원관리 프로그램이 연 "새 창"(?host=pc, 2026-12-30~). 로그인은 주소 # 뒤로 받는다 (아래 takeHandoff)
+const PC_WIN = window.parent === window && HOST === 'pc';
 const PC_ORIGINS = ['http://tauri.localhost', 'https://tauri.localhost', 'tauri://localhost', 'http://localhost:1420'];
 // 보기 전용 적용 여부. 켜면 고칠 권한(cal_me().can_write)이 없는 로그인은 보기만 한다
 const LOCK_VIEW = false;
 let RO = false;
-const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { storageKey: PC ? 'grabon-calendar-pc' : 'grabon-calendar-auth' } });
+const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { storageKey: PC || PC_WIN ? 'grabon-calendar-pc' : 'grabon-calendar-auth' } });
+// PC 프로그램 새 창(?host=pc)·내 하루(?host=life): 엣지 함수 cal-handoff 가 만든 로그인을 주소 # 뒤로 받는다.
+// 받자마자 주소에서 지운다 (토큰이 주소창·방문 기록에 남지 않게)
+const HANDOFF = (() => {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const at = p.get('grabon_at'), rt = p.get('grabon_rt');
+  if (!at || !rt) return null;
+  history.replaceState(null, '', location.pathname + location.search);
+  return { at, rt, login: p.get('login') || '', name: (p.get('name') || '').slice(0, 20) };
+})();
 
 // ---------- 직원 로그인 (그랩온 운동일지 앱) ----------
 // 운동일지 앱에 직원코드로 로그인한 직원은 공용 비밀번호 없이 바로 들어온다.
@@ -972,9 +984,9 @@ async function start() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'cal_jr_holds' }, scheduleReload)
     .subscribe();
   const deep = location.href;
-  history.replaceState({ depth: 0 }, '', location.pathname + (PC ? '?host=pc' : ''));
+  history.replaceState({ depth: 0 }, '', location.pathname + (PC || PC_WIN ? '?host=pc' : ''));
   openFromUrl(deep);
-  if (!PC) currentSub().then((s) => s && savePush(s)).catch(() => {});
+  if (!PC && !PC_WIN) currentSub().then((s) => s && savePush(s)).catch(() => {});
 }
 
 let byPassword = false;
@@ -1115,7 +1127,7 @@ let leaving = false;
 let staffCheckedAt = Date.now();
 /** 직원코드로 들어온 기기: 운동일지 앱에서 로그아웃했거나 직원에서 빠졌으면 여기서도 로그아웃 */
 async function recheckStaff() {
-  if (PC || !store.get('viaStaff', false)) return;
+  if (PC || PC_WIN || !store.get('viaStaff', false)) return;
   if (gbToken() && Date.now() - staffCheckedAt < 30 * 60000) return;
   staffCheckedAt = Date.now();
   const r = await staffLogin(false);
@@ -1156,10 +1168,36 @@ async function bootPc() {
   pcReady(login);
 }
 
+/** # 뒤로 받은 로그인으로 시작 (PC 새 창: 관리자·확인된 직원 이름 / 내 하루: 대표) */
+async function bootHandoff(hd) {
+  const old = (await sb.auth.getSession()).data.session;
+  if (old) { leaving = true; await sb.auth.signOut({ scope: 'local' }).catch(() => {}); leaving = false; } // 이 기기의 이전 로그인만 정리
+  const set = await sb.auth.setSession({ access_token: hd.at, refresh_token: hd.rt });
+  const me = set.error ? null : await sb.rpc('cal_me').then((r) => r.data, () => null);
+  if (!me?.can_read) {
+    $('login').hidden = false;
+    $('loginErr').textContent = PC_WIN ? '로그인을 받지 못했어요. 회원관리 프로그램에서 [타임트리]를 다시 눌러 주세요.' : '로그인을 받지 못했어요. 다시 열어 주세요.';
+    return;
+  }
+  const name = hd.name || (hd.login === 'admin' ? (HOST === 'life' ? '대표' : '관리자') : '센터 PC');
+  store.set('viaStaff', false);
+  store.set(PC_WIN ? 'pcName' : 'adminName', name);
+  state.staff = true; state.name = name;
+  start();
+}
+
 async function boot() {
+  if (HANDOFF) { await bootHandoff(HANDOFF); return; }
   if (PC) { bootPc(); return; }
   const { data } = await sb.auth.getSession();
-  if (data.session?.user.email === ADMIN_EMAIL) { state.staff = true; state.name = '관리자'; start(); return; }
+  if (PC_WIN) {
+    // 창을 새로 고친 경우: 받아 둔 로그인 그대로. 없으면 프로그램에서 다시 열어야 한다
+    if (data.session) { state.staff = true; state.name = store.get('pcName', '센터 PC'); start(); return; }
+    $('login').hidden = false;
+    $('loginErr').textContent = '회원관리 프로그램에서 [타임트리]를 다시 눌러 주세요.';
+    return;
+  }
+  if (data.session?.user.email === ADMIN_EMAIL) { state.staff = true; state.name = store.get('adminName', '관리자'); start(); return; }
   let has = !!(data.session && data.session.user.email === SHARED_EMAIL);
   const viaStaff = store.get('viaStaff', false);
   const r = gbToken() || viaStaff ? await staffLogin(!has) : { ok: false };
