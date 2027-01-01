@@ -222,7 +222,8 @@ async function jrDayView(day, go, redraw) {
     return h('div', {}, nav, day < b.start
       ? h('div', { class: 'jr-note' }, h('b', {}, '주니어 시간표는 ' + fmtDay(b.start) + '부터예요'),
         h('button', { class: 'primary wide', onclick: () => go(b.start) }, jrMd(b.start) + ' 첫 수업 보기'))
-      : h('div', { class: 'jr-note' }, '이날은 주니어 수업이 없어요'));
+      : h('div', { class: 'jr-note' }, HOLIDAYS[day] && ![0, 6].includes(toDate(day).getUTCDay())
+        ? HOLIDAYS[day] + ' · 평일 공휴일은 주니어 수업이 없어요' : '이날은 주니어 수업이 없어요'));
   }
   const all = slots.filter((s) => !s.closed).flatMap((s) => s.kids);
   const n = (st) => all.filter((k) => k.status === st).length;
