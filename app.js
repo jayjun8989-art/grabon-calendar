@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.57';
+const VERSION = '1.0.58';
 // 공휴일(센터는 쉬지 않음, 표시만). 해마다 추가
 const HOLIDAYS = { '2026-01-01': '신정', '2026-02-16': '연휴', '2026-02-17': '설날', '2026-02-18': '연휴', '2026-03-01': '삼일절', '2026-03-02': '대체', '2026-05-01': '노동절', '2026-05-05': '어린이', '2026-05-24': '석탄일', '2026-05-25': '대체', '2026-06-03': '선거일', '2026-06-06': '현충일', '2026-07-17': '제헌절', '2026-08-15': '광복절', '2026-08-17': '대체', '2026-09-24': '연휴', '2026-09-25': '추석', '2026-09-26': '연휴', '2026-10-03': '개천절', '2026-10-05': '대체', '2026-10-09': '한글날', '2026-12-25': '성탄절', '2027-01-01': '신정', '2027-02-06': '연휴', '2027-02-07': '설날', '2027-02-08': '연휴', '2027-02-09': '대체', '2027-03-01': '삼일절', '2027-05-01': '노동절', '2027-05-03': '대체', '2027-05-05': '어린이', '2027-05-13': '석탄일', '2027-06-06': '현충일', '2027-07-17': '제헌절', '2027-07-19': '대체', '2027-08-15': '광복절', '2027-08-16': '대체', '2027-09-14': '연휴', '2027-09-15': '추석', '2027-09-16': '연휴', '2027-10-03': '개천절', '2027-10-04': '대체', '2027-10-09': '한글날', '2027-10-11': '대체', '2027-12-25': '성탄절', '2027-12-27': '대체', '2028-01-01': '신정', '2028-01-26': '연휴', '2028-01-27': '설날', '2028-01-28': '연휴', '2028-03-01': '삼일절', '2028-04-12': '선거일', '2028-05-01': '노동절', '2028-05-02': '석탄일', '2028-05-05': '어린이', '2028-06-06': '현충일', '2028-07-17': '제헌절', '2028-08-15': '광복절', '2028-10-02': '연휴', '2028-10-03': '추석', '2028-10-04': '연휴', '2028-10-05': '대체', '2028-10-09': '한글날', '2028-12-25': '성탄절', '2029-01-01': '신정', '2029-02-12': '연휴', '2029-02-13': '설날', '2029-02-14': '연휴', '2029-03-01': '삼일절', '2029-05-01': '노동절', '2029-05-05': '어린이', '2029-05-07': '대체', '2029-05-20': '석탄일', '2029-05-21': '대체', '2029-06-06': '현충일', '2029-07-17': '제헌절', '2029-08-15': '광복절', '2029-09-21': '연휴', '2029-09-22': '추석', '2029-09-23': '연휴', '2029-09-24': '대체', '2029-10-03': '개천절', '2029-10-09': '한글날', '2029-12-25': '성탄절', '2030-01-01': '신정', '2030-02-02': '연휴', '2030-02-03': '설날', '2030-02-04': '연휴', '2030-02-05': '대체', '2030-03-01': '삼일절', '2030-05-01': '노동절', '2030-05-05': '어린이', '2030-05-06': '대체', '2030-05-09': '석탄일', '2030-06-06': '현충일', '2030-07-17': '제헌절', '2030-08-15': '광복절', '2030-09-11': '연휴', '2030-09-12': '추석', '2030-09-13': '연휴', '2030-10-03': '개천절', '2030-10-09': '한글날', '2030-12-25': '성탄절' };
 const SHARED_EMAIL = 'timetree@oncle.local';
@@ -84,6 +84,29 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 const addMonths = (ym, n) => { const d = toDate(ym + '-01'); d.setUTCMonth(d.getUTCMonth() + n); return toStr(d).slice(0, 7); };
 const fmtDay = (s) => { const d = toDate(s); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 (${DOW[d.getUTCDay()]})`; };
 const hm = (t) => (t ? t.slice(0, 5) : '');
+/** 시각 고르기: '오전/오후 ○시' 와 '○분' 두 칸 (폰 브라우저의 시계 모양 대신, 2027-01-02 대표 요청).
+ *  el.value = 'HH:MM'. 분은 step 분 단위로 고르고, 원래 값이 그 단위가 아니면 그 값도 목록에 남긴다 */
+function timePick(value, step = 5) {
+  const hs = h('select', { 'aria-label': '시' }, Array.from({ length: 24 }, (_, i) => h('option', { value: String(i).padStart(2, '0') },
+    i < 12 ? `오전 ${i || 12}시` : `오후 ${i === 12 ? 12 : i - 12}시`)));
+  const ms = h('select', { 'aria-label': '분' });
+  const el = h('span', { class: 'tp' }, hs, ms);
+  Object.defineProperty(el, 'value', {
+    get: () => `${hs.value}:${ms.value}`,
+    set: (v) => {
+      const [hh, mm] = String(v || '10:00').split(':');
+      const m2 = String(parseInt(mm, 10) || 0).padStart(2, '0');
+      const list = [];
+      for (let m = 0; m < 60; m += step) list.push(String(m).padStart(2, '0'));
+      if (!list.includes(m2)) list.push(m2), list.sort();
+      ms.replaceChildren(...list.map((m) => h('option', { value: m }, m + '분')));
+      hs.value = String(Math.min(23, parseInt(hh, 10) || 0)).padStart(2, '0');
+      ms.value = m2;
+    },
+  });
+  el.value = value || '10:00';
+  return el;
+}
 // 달력 칸 앞에 붙이는 짧은 시간: 19:30 → 730, 20:00 → 8시 (2027년 일정부터)
 const barTime = (t, day) => (t && day >= '2027-01-01' ? `${+t.slice(0, 2) % 12 || 12}${t.slice(3, 5) === '00' ? '시' : t.slice(3, 5)} ` : '');
 const fmtStamp = (iso) => new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -679,8 +702,8 @@ function openForm(ev, day) {
   const allDay = h('input', { type: 'checkbox', checked: !base.start_time });
   const sd = h('input', { type: 'date', value: base.start_date, required: true });
   const ed = h('input', { type: 'date', value: base.end_date, required: true });
-  const st = h('input', { type: 'time', value: hm(base.start_time) || '10:00' });
-  const et = h('input', { type: 'time', value: hm(base.end_time) || '11:00' });
+  const st = timePick(hm(base.start_time) || '10:00');
+  const et = timePick(hm(base.end_time) || '11:00');
   const syncTime = () => { st.hidden = et.hidden = allDay.checked; };
   allDay.onchange = syncTime; syncTime();
   let span = diffDays(base.start_date, base.end_date);
@@ -738,8 +761,8 @@ function openForm(ev, day) {
     body: [
       h('div', { class: 'field' }, title),
       h('label', { class: 'check' }, allDay, '하루 종일'),
-      field('시작', h('div', { class: 'row' }, sd, st)),
-      field('끝', h('div', { class: 'row' }, ed, et)),
+      field('시작', h('div', { class: 'row tp-row' }, sd, st)),
+      field('끝', h('div', { class: 'row tp-row' }, ed, et)),
       h('div', { class: 'field' }, h('label', {}, '색상 · ', colorName), swatches),
       field('알림' , remind),
       field('장소', location),

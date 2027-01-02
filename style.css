@@ -67,6 +67,7 @@ header #prevBtn,header #nextBtn{font-size:24px;line-height:1}
 body.side-open #app{margin-right:min(440px,38vw)}
 
 .row{display:flex;gap:8px;align-items:center}
+.tp{display:flex;gap:6px;min-width:0}.tp select{padding:10px 8px}.tp-row{flex-wrap:wrap}.tp-row>input{flex:1 1 100%}.tp-row>.tp{flex:1 1 100%}.tp select{flex:1}
 .field{margin-bottom:12px}
 .field>label{display:block;font-size:12px;color:var(--sub);margin-bottom:5px}
 .check{display:flex;align-items:center;gap:10px;padding:8px 0}

@@ -526,7 +526,7 @@ function jrSlotEdit(slot) {
   let cur = slot || { id: null, dow: 6, time: '11:00', minutes: 60, kind: 'group', coaches: 1, memo: '' };
   let kind = cur.kind;
   const dow = h('select', {}, JR_DOWS.map((d) => h('option', { value: d, selected: d === Number(cur.dow) }, DOW[d] + '요일')));
-  const time = h('input', { type: 'time', value: cur.time, step: 600 });
+  const time = timePick(cur.time, 10);
   const minutes = h('input', { type: 'number', value: cur.minutes, min: 10, max: 300, step: 10, inputMode: 'numeric' });
   const coaches = h('input', { type: 'number', value: cur.coaches, min: 1, max: 9, inputMode: 'numeric' });
   const memo = h('input', { value: cur.memo || '', maxLength: 60, placeholder: '메모 (선택)' });
