@@ -211,6 +211,7 @@ html,body{overscroll-behavior-y:none}
 .jr-date{flex:1;font-size:17px;font-weight:800;padding:6px 4px;border-radius:10px;white-space:nowrap}
 .jr-date small{font-size:12px;color:var(--sub)}
 .jr-tot{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.jr-empty-slots{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 12px}.jr-empty-slots small{color:var(--sub);margin-right:2px}
 .st{font-style:normal;font-size:12px;font-weight:800;padding:3px 9px;border-radius:999px;background:var(--soft);color:var(--sub);flex:none;font-variant-numeric:tabular-nums}
 .st-present{background:#e3f5ea;color:#157a46}
 .st-absent{background:#fde3e4;color:#c4121a}

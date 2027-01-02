@@ -235,7 +235,16 @@ async function jrDayView(day, go, redraw) {
     left ? h('span', { class: 'st' }, (day > now ? '예정 ' : '미체크 ') + left) : '',
     hold ? h('span', { class: 'st' }, '연기 ' + hold) : '',
     slots.some((s) => s.closed) ? h('span', { class: 'st st-absent' }, '휴강 ' + slots.filter((s) => s.closed).length) : '');
-  return h('div', {}, nav, tot, ...slots.map((s) => jrSlotCard(day, s, now, redraw, bals)));
+  // 아이 없는 수업(시간표 틀만 있는 칸)은 한 줄로 모은다 — 누르면 그 수업 칸이 열린다 (이날만 아이 추가·휴강)
+  const used = slots.filter((s) => s.closed || s.kids.length), empty = slots.filter((s) => !s.closed && !s.kids.length);
+  const emptyBox = empty.length ? h('div', { class: 'jr-empty-slots' }, h('small', {}, '아이 없는 수업'),
+    ...empty.map((s) => h('button', { class: 'pill', onclick: (e) => {
+      const box = e.currentTarget.parentElement;
+      box.before(jrSlotCard(day, s, now, redraw, bals));
+      e.currentTarget.remove();
+      if (!box.querySelector('button')) box.remove();
+    } }, s.time))) : '';
+  return h('div', {}, nav, tot, ...used.map((s) => jrSlotCard(day, s, now, redraw, bals)), emptyBox);
 }
 
 function jrSlotCard(day, s, now, redraw, bals) {
