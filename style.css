@@ -289,6 +289,7 @@ html,body{overscroll-behavior-y:none}
 .jr-sec{margin-bottom:18px}
 .jr-sec h3{font-size:14px;margin:8px 0 2px}
 .jr-sec h3 span{color:var(--accent)}
+.jr-pick-hint{display:block;color:var(--sub);font-size:12px;margin:0 0 4px}
 .pill.red{background:var(--accent);color:#fff;border-color:var(--accent);white-space:nowrap}
 .jr-note{background:var(--soft);border-radius:12px;padding:18px 14px;text-align:center;color:#555;margin:10px 0}
 .jr-note .wide{margin-top:12px}

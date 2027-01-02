@@ -20,7 +20,7 @@ function jrMarkDayPresent(slots) {
 }
 /** 저장이 안 됐으면 반드시 알림창으로 알린다 (잠깐 뜨는 안내는 놓치기 쉽다) */
 async function jrCall(fn, args) {
-  const write = !/_(board|makeups|week|kids|kid|balances|grades|counts|search)$/.test(fn);
+  const write = !/_(board|makeups|week|kids|kid|balances|grades|counts|search|pick)$/.test(fn);
   if (write && RO) { toast('보기 전용이에요. 등록·수정은 센터 PC 회원관리에서 해요'); throw new Error('read-only'); }
   let res;
   try { res = await sb.rpc(fn, args || {}); } catch (e) { res = { error: { message: String(e) } }; }
@@ -180,7 +180,7 @@ function openJunior(day0) {
   let tab = 'day', day = day0 || today(), seq = 0;
   const tabs = h('div', { class: 'seg jr-tabs' });
   const box = h('div');
-  const TABS = [['day', '출석'], ['makeup', '보강'], ['pass', '등록·조회'], ['table', '시간표'], ['photo', '사진']];
+  const TABS = [['day', '출석'], ['makeup', '보강'], ['pass', '남은 횟수'], ['table', '시간표'], ['photo', '사진']];
   function drawTabs() {
     tabs.replaceChildren(...TABS.map(([k, label]) => h('button', {
       class: k === tab ? 'on' : '',
@@ -598,17 +598,37 @@ function jrKidPick(title, onPick, near = null) {
   async function run() {
     const mine = ++seq;
     const term = q.value.trim();
-    let rows;
-    try { [rows] = await Promise.all([jrCall('cal_jr_kids', { p_q: term }), jrGradeLoad()]); } catch { return; }
+    let rows, mems;
+    try {
+      [rows, mems] = await Promise.all([jrCall('cal_jr_kids', { p_q: term }), jrCall('cal_jr_member_pick', { p_q: term }).catch(() => []), jrGradeLoad()]);
+    } catch { return; }
     if (mine !== seq) return;
     rows = rows.filter((r) => r.active !== false || r.name === term); // 삭제한 아이는 이름을 다 적었을 때만 다시 보인다
     const far = (r) => (jrGradeMap.get(r.kid) == null ? 99 : Math.abs(jrGradeMap.get(r.kid) - near));
     if (near != null) rows = [...rows].sort((a, b) => far(a) - far(b));
+    // 회원관리 회원을 고르면 타임트리 아이를 만들면서 연결까지 (출석하면 그 회원권에서 1회씩 빠진다)
+    const pickMember = async (m) => {
+      if (busy) return;
+      busy = true;
+      let r;
+      try { r = await jrCall('cal_jr_kid_from_member', { p_member: m.id, p_by: state.name }); } catch { busy = false; return; }
+      busy = false;
+      await pick(r.kid, r.name);
+    };
+    const memInfo = (m) => [m.no ? '회원번호 ' + m.no : '', m.junior ? '주니어' : '일반',
+      m.pass === 'count' && m.left != null ? `남은 ${m.left}회` : m.pass === 'period' ? '기간권' : '',
+      m.end ? jrMd(m.end) + '까지' : '', m.full && m.full !== m.name ? '회원관리 이름: ' + m.full : ''].filter(Boolean).join(' · ');
+    const memList = mems.length ? h('div', { class: 'jr-sec' },
+      h('h3', {}, term ? '회원관리에서 고르기' : '회원관리 주니어 · 아직 타임트리에 없음', h('span', {}, ' ' + mems.length)),
+      h('small', { class: 'jr-pick-hint' }, '고르면 회원관리 회원과 바로 연결돼요. 출석하면 그 회원권에서 1회씩 빠져요'),
+      ...mems.map((m) => h('button', { class: 'item', onclick: () => pickMember(m) }, h('div', {}, h('strong', {}, m.name), h('small', {}, memInfo(m)))))) : '';
+    const fresh = term && !rows.some((r) => r.name === term)
+      ? h('button', { class: mems.length ? 'pill wide' : 'primary wide', onclick: () => pick(null, term) }, `＋ '${term}' 새 아이로 (회원관리 연결은 나중에)`) : '';
     out.replaceChildren(
-      term && !rows.some((r) => r.name === term) ? h('button', { class: 'primary wide', onclick: () => pick(null, term) }, `＋ '${term}' 새 아이로`) : '',
       ...rows.map((r) => h('button', { class: 'item', onclick: () => pick(r.kid, r.name) },
         h('div', {}, h('strong', {}, r.name, jrGradeMap.get(r.kid) != null ? h('small', { class: 'jr-g' }, ' ' + jrGradeName(jrGradeMap.get(r.kid))) : ''), r.memo || !r.active ? h('small', {}, [r.memo, r.active ? '' : '쉬는 중'].filter(Boolean).join(' · ')) : ''))),
-      !rows.length && !term ? h('div', { class: 'empty' }, '아직 명단이 없어요') : '');
+      memList, fresh,
+      !rows.length && !term && !mems.length ? h('div', { class: 'empty' }, '아직 명단이 없어요') : '');
   }
   q.oninput = () => { clearTimeout(timer); timer = setTimeout(run, 250); };
   openSheet({ title, tall: true, body: [q, out], refresh: run });
@@ -654,7 +674,7 @@ function jrLinkSheet(kid, name, cur) {
   run();
 }
 
-// ----- 등록 탭: 누가 확인·재등록이 필요한지 -----
+// ----- 남은 횟수 탭 (보기만): 누가 확인·재등록이 필요한지. 등록은 회원관리 프로그램에서만 -----
 async function jrPassView() {
   const list = (await jrCall('cal_jr_balances')).map((b) => ({ ...b, x: jrBal(b) }));
   // 이름을 치면 그 아이만: 남은 횟수·마감일 한 줄 + 누르면 등록 이력·결석·보강까지
@@ -667,7 +687,7 @@ async function jrPassView() {
   const check = list.filter((b) => b.x.check), renew = list.filter((b) => !b.x.check && b.x.renew), ok = list.filter((b) => !b.x.check && !b.x.renew);
   const open = (b, cls, label) => h('button', { class: 'pill ' + cls, onclick: () => jrKidSheet(b.kid) }, label);
   all.append(
-    h('div', { class: 'meta' }, '남은 횟수·마감일은 회원관리 프로그램 숫자예요. 출석 1번 = 1회 (같은 날 두 번 와도 1회), 결석·취소·휴강은 안 빠져요.\n등록·재등록·정지는 회원관리 프로그램(노트북·폰 관리 앱)에서 해요.'),
+    h('div', { class: 'meta' }, '보기만 하는 곳이에요. 등록·재등록·정지는 회원관리 프로그램(노트북·폰 관리 앱)에서만 해요.\n남은 횟수·마감일은 회원관리 프로그램 숫자예요. 출석 1번 = 1회 (같은 날 두 번 와도 1회), 결석·취소·휴강은 안 빠져요.'),
     sec('확인 필요 (회원관리 연결 안 됨 · 못 뺀 출석)', check.map((b) => row(b, b.x.unlinked ? h('button', { class: 'pill red w', onclick: () => jrLinkSheet(b.kid, b.name) }, '연결') : open(b, 'red', '확인')))),
     sec('재등록 필요 (회원관리에서 등록)', renew.map((b) => row(b, open(b, 'red', '보기')))),
     sec('이용 중', ok.map((b) => row(b, open(b, '', '보기')))));
